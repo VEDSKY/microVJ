@@ -570,6 +570,41 @@ figure.diagram figcaption b {
     color: var(--text-secondary);
 }
 
+/* screenshots */
+
+figure.shot {
+    margin: 22px 0 26px;
+    padding: 14px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: linear-gradient(180deg, var(--bg-elevated), var(--bg-soft));
+}
+
+figure.shot a {
+    display: block;
+}
+
+figure.shot img {
+    display: block;
+    width: 100%;
+    height: auto;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: #000;
+}
+
+figure.shot figcaption {
+    margin-top: 12px;
+    padding-top: 10px;
+    border-top: 1px solid var(--border);
+    font-size: 12px;
+    color: var(--text-muted);
+}
+
+figure.shot figcaption b {
+    color: var(--text-secondary);
+}
+
 /* svg diagram primitives */
 
 .dg-box {

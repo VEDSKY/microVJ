@@ -78,6 +78,14 @@
             <p>Проект решает одну задачу: дать VJ сетку сэмплов и отдельный чистый выход. Операторская консоль управляет состоянием, проектор декодирует видео и рисует кадр. Разделение убирает двойное декодирование: пульт никогда не проигрывает видео, он только читает метаданные и делает превью для пэдов.</p>
             <p>Всё общение между окнами идёт через <code>BroadcastChannel</code> с именем <code>vj-sync</code>. Сообщения описаны константами в <code>js/core/protocol.js</code>, поэтому тип сообщения не дублируется строками по коду. Рендер полностью в проекторе: эффекты, переходы, глитч и адаптивное качество живут в <code>js/output/projector/*</code>.</p>
 
+            <figure class="shot">
+                <a href="../docs/screenshots/operator-console.png" target="_blank" rel="noopener">
+                    <img src="../docs/screenshots/operator-console.png" width="1600" height="1000" loading="lazy"
+                         alt="Операторская консоль microVJ: сетка 64 пэдов, библиотека, микшер и превью Master Out">
+                </a>
+                <figcaption><b>Как это выглядит.</b> Окно <code>index.html</code> держит всё состояние сессии; проектор получает команды и данные слоёв по каналу <code>vj-sync</code> и рисует кадр самостоятельно. Живая версия — <a href="https://microvj.playnflate.net/" target="_blank" rel="noopener">microvj.playnflate.net</a>.</figcaption>
+            </figure>
+
             <h2 id="files">Структура проекта</h2>
 <pre><code>index.html            пульт, подключает js/app.js
 projector.html        вывод, подключает js/output/projector.js
