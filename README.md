@@ -501,6 +501,9 @@ every module import and asset reference on your branch. See
 the maintainer checklist for enabling branch protection, and
 [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) for community rules.
 
+Found a security problem? Please report it privately — see
+[SECURITY.md](SECURITY.md) instead of opening a public issue.
+
 By submitting a pull request you agree that your contribution is licensed under
 the project license below (noncommercial terms plus the live-use permission).
 

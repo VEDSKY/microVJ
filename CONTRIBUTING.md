@@ -82,6 +82,11 @@ deployable `dist/`.
 7. Address review comments by pushing more commits — no need to force-push
    (maintainers squash on merge unless asked otherwise).
 
+`main` is protected by a repository ruleset: direct pushes — for maintainers
+too — are rejected, a pull request needs an approving review, a green `build`
+check and resolved conversations, and the approval must be renewed if you push
+after receiving it.
+
 ## Checks before opening a pull request
 
 ```bash
