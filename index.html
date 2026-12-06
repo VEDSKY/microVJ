@@ -1,0 +1,668 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="color-scheme" content="dark">
+    <title>microVJ — Video sampler</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body class="operator-window">
+    <header class="app-header">
+        <div class="brand">
+            <span class="brand-mark">micro<span>VJ</span></span>
+            <span class="brand-sub">video sampler</span>
+        </div>
+
+        <div class="header-tools">
+            <div class="tempo" title="Tempo">
+                <span class="tempo-label">BPM</span>
+                <div class="stepper">
+                    <button class="stepper-btn" id="bpm-minus" type="button" aria-label="Decrease tempo">−</button>
+                    <input type="number" id="bpm-input" value="120" min="40" max="240" step="1" inputmode="numeric" aria-label="Tempo in BPM">
+                    <button class="stepper-btn" id="bpm-plus" type="button" aria-label="Increase tempo">+</button>
+                </div>
+                <span class="beat-led" id="beat-led" aria-hidden="true"></span>
+            </div>
+            <div class="midi-status" id="midi-status" title="MIDI device status">
+                <span class="led" aria-hidden="true"></span>
+                <span>MIDI</span>
+            </div>
+        </div>
+
+        <!-- Live monitoring: fed by the projector over BroadcastChannel -->
+        <div class="monitor-bar" id="monitor-bar" aria-label="Performance monitor">
+            <div class="mon-chip" data-priority="1" title="Projector link">
+                <span class="mon-dot" id="mon-link-dot" aria-hidden="true"></span>
+                <span class="mon-label">Projector</span>
+                <span class="mon-value" id="mon-proj">Off</span>
+            </div>
+            <div class="mon-chip" data-priority="1" title="Projector output signal">
+                <span class="mon-label">Signal</span>
+                <span class="mon-value warn" id="mon-signal">Waiting</span>
+            </div>
+            <div class="mon-chip" data-priority="1" title="Projector frame rate">
+                <span class="mon-label">FPS</span>
+                <span class="mon-value" id="mon-fps">—</span>
+            </div>
+            <div class="mon-chip" data-priority="2" title="Render quality">
+                <span class="mon-label">Quality</span>
+                <span class="mon-value" id="mon-quality">—</span>
+            </div>
+            <div class="mon-chip" data-priority="3" title="Active output layers">
+                <span class="mon-label">Layers</span>
+                <span class="mon-value" id="mon-layers">0</span>
+            </div>
+            <div class="mon-chip" data-priority="3" title="Master glitch effect">
+                <span class="mon-label">FX</span>
+                <span class="mon-value" id="mon-fx">Off</span>
+            </div>
+            <button class="mon-chip mon-button" data-priority="2" id="mon-perf" title="Open workspace preparation">
+                <span class="mon-label">Profile</span>
+                <span class="mon-value" id="mon-perf-value">—</span>
+            </button>
+        </div>
+
+        <div class="header-actions">
+            <div class="dropdown" id="project-dropdown">
+                <button class="btn btn-ghost" id="project-menu-trigger" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="project-menu">
+                    <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg>
+                    <span class="btn-label">Project</span>
+                    <svg class="icon chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                </button>
+                <div class="dropdown-menu" id="project-menu" role="menu" aria-labelledby="project-menu-trigger">
+                    <button class="dropdown-item" id="btn-save" role="menuitem" type="button">
+                        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2Z"/><path d="M17 21v-8H7v8"/><path d="M7 3v5h8"/></svg>
+                        <span class="dropdown-copy"><span class="dropdown-title">Save project</span><span class="dropdown-hint">Keep this session in the browser</span></span>
+                    </button>
+                    <button class="dropdown-item" id="btn-load" role="menuitem" type="button">
+                        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg>
+                        <span class="dropdown-copy"><span class="dropdown-title">Load project</span><span class="dropdown-hint">Restore the saved session</span></span>
+                    </button>
+                    <div class="dropdown-sep" role="separator"></div>
+                    <button class="dropdown-item" id="btn-export" role="menuitem" type="button">
+                        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12"/><path d="m7 8 5-5 5 5"/><path d="M5 21h14"/></svg>
+                        <span class="dropdown-copy"><span class="dropdown-title">Export .vjproj</span><span class="dropdown-hint">Download the current setup</span></span>
+                    </button>
+                    <button class="dropdown-item" id="btn-import" role="menuitem" type="button">
+                        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21V9"/><path d="m7 14 5 5 5-5"/><path d="M5 3h14"/></svg>
+                        <span class="dropdown-copy"><span class="dropdown-title">Import .vjproj</span><span class="dropdown-hint">Open a project file</span></span>
+                    </button>
+                </div>
+            </div>
+
+            <button class="btn btn-ghost" id="btn-workspace" type="button" title="Workspace preparation (benchmark)">
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9"/><path d="M12 12l4.5-4.5"/><path d="M12 3v3"/><path d="M21 12h-3"/><path d="M18.4 5.6 16.3 7.7"/></svg>
+                <span class="btn-label">Performance</span>
+            </button>
+
+            <button class="btn btn-icon" id="btn-show-keys" type="button" aria-label="Keyboard shortcuts" title="Keyboard shortcuts">
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8"/></svg>
+            </button>
+
+            <button class="btn btn-primary" id="btn-open-projector" type="button" title="Open the projector output window">
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>
+                <span class="btn-label">Projector</span>
+            </button>
+
+            <button class="btn btn-icon controls-toggle" id="btn-toggle-controls" type="button" aria-label="Open controls" aria-controls="side-panel" aria-expanded="false">
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="9" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="8" cy="18" r="2"/></svg>
+            </button>
+        </div>
+    </header>
+
+    <div class="workspace">
+        <main class="stage">
+            <div class="stage-head">
+                <div>
+                    <h1 class="stage-title">Performance pads</h1>
+                    <p class="stage-hint">Click a pad to play · double-click to stop · drop a clip from the library</p>
+                </div>
+                <div class="stage-actions">
+                    <button class="btn btn-ghost btn-sm" id="btn-stop-all" type="button">
+                        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>
+                        Stop all
+                    </button>
+                </div>
+            </div>
+            <div class="pad-grid" id="pad-grid">
+                <!-- 64 pads generated by JS -->
+            </div>
+        </main>
+
+        <aside class="side-panel" id="side-panel" aria-label="Control panels">
+            <div class="side-panel-head">
+                <div class="tabs" role="tablist" aria-label="Control panels">
+                    <button class="tab-btn active" data-tab="browser" role="tab" aria-selected="true" aria-controls="panel-browser">Library</button>
+                    <button class="tab-btn" data-tab="editor" role="tab" aria-selected="false" aria-controls="panel-editor">Pad</button>
+                    <button class="tab-btn" data-tab="effects" role="tab" aria-selected="false" aria-controls="panel-effects">Effects</button>
+                    <button class="tab-btn" data-tab="transitions" role="tab" aria-selected="false" aria-controls="panel-transitions">Transitions</button>
+                    <button class="tab-btn" data-tab="scenes" role="tab" aria-selected="false" aria-controls="panel-scenes">Scenes</button>
+                </div>
+                <button class="btn btn-icon side-panel-close" id="side-panel-close" type="button" aria-label="Close controls">
+                    <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+                </button>
+            </div>
+
+            <div class="panel-content">
+                <!-- Video Library -->
+                <div class="tab-panel active" id="panel-browser" role="tabpanel" aria-label="Library">
+                    <div class="panel-intro">
+                        <h2 class="section-title">Clip library</h2>
+                        <p class="section-desc">Import video files, then drag one onto a pad.</p>
+                    </div>
+
+                    <div class="library-toolbar">
+                        <button class="btn btn-primary btn-sm" id="btn-select-files" type="button">
+                            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+                            Import clips
+                        </button>
+                        <input type="file" id="file-input" multiple accept="video/*" class="hidden-input">
+
+                        <div class="combobox" id="search-combobox">
+                            <svg class="icon combobox-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+                            <input type="text" class="combobox-input" id="search-input" placeholder="Search clips" aria-label="Search clips" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="search-suggestions">
+                            <ul class="combobox-list" id="search-suggestions" role="listbox" aria-label="Clip suggestions"></ul>
+                        </div>
+                    </div>
+
+                    <div class="library-meta">
+                        <span id="library-count">0 clips</span>
+                    </div>
+
+                    <div class="video-list" id="video-list">
+                        <div class="drop-zone" id="drop-zone">
+                            <span class="drop-zone-icon" aria-hidden="true">
+                                <svg viewBox="0 0 24 24"><path d="M12 16V4"/><path d="m7 9 5-5 5 5"/><path d="M4 20h16"/></svg>
+                            </span>
+                            <p class="drop-zone-title">Drop video files here</p>
+                            <span class="drop-zone-hint">or use “Import clips” · MP4, WebM, MOV</span>
+                        </div>
+                    </div>
+                </div>
+                <!-- Pad Editor -->
+                <div class="tab-panel" id="panel-editor" role="tabpanel" aria-label="Pad">
+                    <div class="panel-intro">
+                        <h2 class="section-title">Pad settings</h2>
+                        <p class="section-desc">Changes apply live to the selected pad.</p>
+                    </div>
+
+                    <div class="selection-card" id="pad-selection-card">
+                        <span class="selection-dot" aria-hidden="true"></span>
+                        <span class="selection-copy">
+                            <span class="selection-label">Selected pad</span>
+                            <span class="selection-name" id="pad-selection-name">Pad 1</span>
+                        </span>
+                    </div>
+
+                    <div class="field-list">
+                        <div class="field-row">
+                            <span class="field-copy">
+                                <span class="field-label">Loop playback</span>
+                                <span class="field-hint">Repeat the clip while it plays</span>
+                            </span>
+                            <label class="switch">
+                                <input type="checkbox" id="pad-loop" class="toggle-switch">
+                                <span class="switch-track"><span class="switch-thumb"></span></span>
+                            </label>
+                        </div>
+
+                        <div class="field-row">
+                            <span class="field-copy">
+                                <span class="field-label">In point</span>
+                                <span class="field-hint">Milliseconds from the start</span>
+                            </span>
+                            <input type="number" id="pad-in-point" value="0" min="0" class="input input-sm" aria-label="In point in milliseconds">
+                        </div>
+
+                        <div class="field-row">
+                            <span class="field-copy">
+                                <span class="field-label">Out point</span>
+                                <span class="field-hint">0 plays the full clip</span>
+                            </span>
+                            <input type="number" id="pad-out-point" value="0" min="0" class="input input-sm" aria-label="Out point in milliseconds">
+                        </div>
+
+                        <div class="field-block">
+                            <div class="field-head">
+                                <label class="field-label" for="pad-speed">Speed</label>
+                                <output class="output" id="speed-value" for="pad-speed">1.00x</output>
+                            </div>
+                            <input type="range" id="pad-speed" min="0.25" max="4" step="0.25" value="1">
+                        </div>
+
+                        <div class="field-block">
+                            <div class="field-head">
+                                <label class="field-label" for="pad-opacity">Opacity</label>
+                                <output class="output" id="opacity-value" for="pad-opacity">100%</output>
+                            </div>
+                            <input type="range" id="pad-opacity" min="0" max="100" value="100">
+                        </div>
+
+                        <div class="field-block">
+                            <div class="field-head">
+                                <label class="field-label" for="pad-volume">Volume</label>
+                                <output class="output" id="volume-value" for="pad-volume">100%</output>
+                            </div>
+                            <input type="range" id="pad-volume" min="0" max="100" value="100">
+                        </div>
+
+                        <div class="field-block">
+                            <div class="field-head">
+                                <span class="field-label">Color group</span>
+                                <span class="field-hint">Used for pad accents</span>
+                            </div>
+                            <div class="color-selector" id="color-selector">
+                                <button type="button" class="color-btn" data-color="1" aria-label="Color group 1"></button>
+                                <button type="button" class="color-btn" data-color="2" aria-label="Color group 2"></button>
+                                <button type="button" class="color-btn" data-color="3" aria-label="Color group 3"></button>
+                                <button type="button" class="color-btn" data-color="4" aria-label="Color group 4"></button>
+                                <button type="button" class="color-btn" data-color="5" aria-label="Color group 5"></button>
+                            </div>
+                        </div>
+
+                        <div class="field-block">
+                            <div class="field-head">
+                                <span class="field-label">MIDI note</span>
+                                <span class="mono-value" id="pad-midi-note">—</span>
+                            </div>
+                            <div class="midi-note-row">
+                                <button type="button" class="btn btn-outline btn-sm" id="btn-map-note">
+                                    <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+                                    <span class="btn-label">Learn note</span>
+                                </button>
+                                <button type="button" class="btn btn-ghost btn-sm" id="btn-clear-note">Clear</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <!-- Effects -->
+                <div class="tab-panel" id="panel-effects" role="tabpanel" aria-label="Effects">
+                    <div class="panel-intro">
+                        <h2 class="section-title">Master effects</h2>
+                        <p class="section-desc">Color, filters and glitch applied to the master output.</p>
+                    </div>
+
+                    <details class="accordion" open>
+                        <summary class="accordion-head">
+                            <span class="accordion-title">Color</span>
+                            <span class="accordion-chevron" aria-hidden="true"></span>
+                        </summary>
+                        <div class="accordion-body">
+                            <div class="param-slider">
+                                <label for="fx-brightness">
+                                    <span>Brightness</span>
+                                    <span class="midi-indicator" data-param="brightness" title="Map a MIDI control"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h16M4 16h16"/><circle cx="9" cy="8" r="2"/><circle cx="15" cy="16" r="2"/></svg></span>
+                                </label>
+                                <input type="range" id="fx-brightness" min="-100" max="100" value="0">
+                                <span class="value">0</span>
+                            </div>
+                            <div class="param-slider">
+                                <label for="fx-contrast">
+                                    <span>Contrast</span>
+                                    <span class="midi-indicator" data-param="contrast" title="Map a MIDI control"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h16M4 16h16"/><circle cx="9" cy="8" r="2"/><circle cx="15" cy="16" r="2"/></svg></span>
+                                </label>
+                                <input type="range" id="fx-contrast" min="-100" max="100" value="0">
+                                <span class="value">0</span>
+                            </div>
+                            <div class="param-slider">
+                                <label for="fx-saturation">
+                                    <span>Saturation</span>
+                                    <span class="midi-indicator" data-param="saturation" title="Map a MIDI control"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h16M4 16h16"/><circle cx="9" cy="8" r="2"/><circle cx="15" cy="16" r="2"/></svg></span>
+                                </label>
+                                <input type="range" id="fx-saturation" min="-100" max="100" value="0">
+                                <span class="value">0</span>
+                            </div>
+                            <div class="param-slider">
+                                <label for="fx-hue">
+                                    <span>Hue rotate</span>
+                                    <span class="midi-indicator" data-param="hue" title="Map a MIDI control"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h16M4 16h16"/><circle cx="9" cy="8" r="2"/><circle cx="15" cy="16" r="2"/></svg></span>
+                                </label>
+                                <input type="range" id="fx-hue" min="0" max="360" value="0">
+                                <span class="value">0°</span>
+                            </div>
+                        </div>
+                    </details>
+
+                    <details class="accordion" open>
+                        <summary class="accordion-head">
+                            <span class="accordion-title">Filters</span>
+                            <span class="accordion-chevron" aria-hidden="true"></span>
+                        </summary>
+                        <div class="accordion-body">
+                            <div class="param-slider">
+                                <label for="fx-blur">
+                                    <span>Blur</span>
+                                    <span class="midi-indicator" data-param="blur" title="Map a MIDI control"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h16M4 16h16"/><circle cx="9" cy="8" r="2"/><circle cx="15" cy="16" r="2"/></svg></span>
+                                </label>
+                                <input type="range" id="fx-blur" min="0" max="20" value="0">
+                                <span class="value">0px</span>
+                            </div>
+                            <div class="param-slider">
+                                <label for="fx-grayscale">
+                                    <span>Grayscale</span>
+                                    <span class="midi-indicator" data-param="grayscale" title="Map a MIDI control"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h16M4 16h16"/><circle cx="9" cy="8" r="2"/><circle cx="15" cy="16" r="2"/></svg></span>
+                                </label>
+                                <input type="range" id="fx-grayscale" min="0" max="100" value="0">
+                                <span class="value">0%</span>
+                            </div>
+                        </div>
+                    </details>
+                    <details class="accordion" open>
+                        <summary class="accordion-head">
+                            <span class="accordion-title">Geometry</span>
+                            <span class="accordion-chevron" aria-hidden="true"></span>
+                        </summary>
+                        <div class="accordion-body">
+                            <div class="param-slider">
+                                <label for="fx-zoom">
+                                    <span>Zoom</span>
+                                    <span class="midi-indicator" data-param="zoom" title="Map a MIDI control"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h16M4 16h16"/><circle cx="9" cy="8" r="2"/><circle cx="15" cy="16" r="2"/></svg></span>
+                                </label>
+                                <input type="range" id="fx-zoom" min="50" max="400" value="100">
+                                <span class="value">1.0x</span>
+                            </div>
+                            <div class="param-slider">
+                                <label for="fx-rotate">
+                                    <span>Rotate</span>
+                                    <span class="midi-indicator" data-param="rotate" title="Map a MIDI control"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h16M4 16h16"/><circle cx="9" cy="8" r="2"/><circle cx="15" cy="16" r="2"/></svg></span>
+                                </label>
+                                <input type="range" id="fx-rotate" min="-180" max="180" value="0">
+                                <span class="value">0°</span>
+                            </div>
+                        </div>
+                    </details>
+                    <details class="accordion" open>
+                        <summary class="accordion-head">
+                            <span class="accordion-title">Glitch</span>
+                            <span class="midi-indicator" data-param="glitch" title="Map a MIDI control"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h16M4 16h16"/><circle cx="9" cy="8" r="2"/><circle cx="15" cy="16" r="2"/></svg></span>
+                            <span class="accordion-chevron" aria-hidden="true"></span>
+                        </summary>
+                        <div class="accordion-body">
+                            <button id="btn-glitch-toggle" class="glitch-toggle" type="button" aria-pressed="false">Enable glitch</button>
+
+                            <div class="field-row">
+                                <span class="field-copy">
+                                    <span class="field-label">Effect</span>
+                                    <span class="field-hint">Active glitch style</span>
+                                </span>
+                                <select id="glitch-type" class="select-input glitch-select">
+                                    <option value="none">None</option>
+                                    <option value="shift">Channel shift</option>
+                                    <option value="rgb">RGB split</option>
+                                    <option value="noise">Noise</option>
+                                    <option value="scanline">Scanlines</option>
+                                    <option value="wave">Wave</option>
+                                    <option value="pixelate">Pixelate</option>
+                                </select>
+                            </div>
+
+                            <div class="param-slider">
+                                <label for="glitch-intensity">Intensity</label>
+                                <input type="range" id="glitch-intensity" min="0" max="100" value="50">
+                                <span class="value" id="glitch-intensity-value">50%</span>
+                            </div>
+                            <div class="param-slider">
+                                <label for="glitch-speed">Speed</label>
+                                <input type="range" id="glitch-speed" min="0" max="200" value="100">
+                                <span class="value" id="glitch-speed-value">1.0x</span>
+                            </div>
+                            <div class="param-slider glitch-param rgb-param">
+                                <label for="glitch-rgb">RGB offset</label>
+                                <input type="range" id="glitch-rgb" min="0" max="50" value="10">
+                                <span class="value" id="glitch-rgb-value">10px</span>
+                            </div>
+                            <div class="param-slider glitch-param noise-param">
+                                <label for="glitch-noise">Noise</label>
+                                <input type="range" id="glitch-noise" min="0" max="50" value="10" step="1">
+                                <span class="value" id="glitch-noise-value">0.10</span>
+                            </div>
+                            <div class="param-slider glitch-param wave-param">
+                                <label for="glitch-wave">Wave</label>
+                                <input type="range" id="glitch-wave" min="0" max="20" value="5">
+                                <span class="value" id="glitch-wave-value">5px</span>
+                            </div>
+                            <div class="param-slider glitch-param pixel-param">
+                                <label for="glitch-pixel">Pixel size</label>
+                                <input type="range" id="glitch-pixel" min="1" max="20" value="5">
+                                <span class="value" id="glitch-pixel-value">5px</span>
+                            </div>
+                        </div>
+                    </details>
+
+                    <button class="btn btn-outline btn-block btn-midi-learn" id="btn-midi-learn" type="button" aria-pressed="false">
+                        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h16M4 16h16"/><circle cx="9" cy="8" r="2"/><circle cx="15" cy="16" r="2"/></svg>
+                        <span class="btn-midi-label">MIDI learn</span>
+                    </button>
+                </div>
+                <!-- Transitions -->
+                <div class="tab-panel" id="panel-transitions" role="tabpanel" aria-label="Transitions">
+                    <div class="panel-intro">
+                        <h2 class="section-title">Transitions</h2>
+                        <p class="section-desc">How a newly played pad takes over the output.</p>
+                    </div>
+
+                    <div class="field-list">
+                        <div class="field-row">
+                            <span class="field-copy">
+                                <span class="field-label">Type</span>
+                                <span class="field-hint">Blend between clips</span>
+                            </span>
+                            <select id="transition-type" class="select-input">
+                                <option value="cut">Cut</option>
+                                <option value="fade">Fade</option>
+                                <option value="crossfade" selected>Crossfade</option>
+                                <option value="wipe-left">Wipe left</option>
+                                <option value="wipe-right">Wipe right</option>
+                                <option value="zoom">Zoom</option>
+                            </select>
+                        </div>
+
+                        <div class="field-block">
+                            <div class="field-head">
+                                <label class="field-label" for="transition-duration">Duration</label>
+                                <span class="field-hint">Milliseconds</span>
+                            </div>
+                            <input type="number" id="transition-duration" value="500" min="0" max="5000" step="100" class="input">
+                            <div class="preset-row" role="group" aria-label="Transition duration presets">
+                                <button type="button" class="chip duration-preset" data-duration="150">150 ms</button>
+                                <button type="button" class="chip duration-preset" data-duration="300">300 ms</button>
+                                <button type="button" class="chip duration-preset" data-duration="500">500 ms</button>
+                                <button type="button" class="chip duration-preset" data-duration="1000">1 s</button>
+                            </div>
+                        </div>
+
+                        <div class="field-row">
+                            <span class="field-copy">
+                                <span class="field-label">Easing</span>
+                                <span class="field-hint">Motion curve</span>
+                            </span>
+                            <select id="transition-easing" class="select-input">
+                                <option value="linear">Linear</option>
+                                <option value="ease-in">Ease in</option>
+                                <option value="ease-out" selected>Ease out</option>
+                                <option value="ease-in-out">Ease in-out</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="info-card">
+                        <span class="info-card-icon" aria-hidden="true">
+                            <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><path d="M12 8h.01"/></svg>
+                        </span>
+                        <p>Transitions are rendered by the projector window, so the operator UI stays light during a show.</p>
+                    </div>
+                </div>
+
+                <!-- Scenes -->
+                <div class="tab-panel" id="panel-scenes" role="tabpanel" aria-label="Scenes">
+                    <div class="panel-intro">
+                        <h2 class="section-title">Scenes</h2>
+                        <p class="section-desc">Save tempo, effects and pad settings, then recall them instantly.</p>
+                    </div>
+
+                    <button class="btn btn-primary btn-block" id="btn-save-scene" type="button">
+                        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+                        Save current scene
+                    </button>
+
+                    <div class="scene-list" id="scene-list">
+                        <p class="empty-message">No scenes saved yet</p>
+                    </div>
+                </div>
+            </div>
+        </aside>
+    </div>
+
+    <div class="scrim" id="side-panel-scrim" hidden></div>
+
+    <section class="mixer" aria-label="Mixer">
+        <div class="mixer-head">
+            <div class="mixer-title">
+                <h2>Mixer</h2>
+                <span class="badge" id="mixer-count">0 channels</span>
+            </div>
+            <div class="mixer-actions">
+                <button class="btn btn-ghost btn-sm" id="btn-clear-all" type="button">
+                    <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>
+                    Clear all
+                </button>
+            </div>
+        </div>
+        <div class="mixer-body">
+            <div class="mixer-channels" id="mixer-channels">
+                <!-- Channels generated by JS -->
+            </div>
+            <div class="master-preview" id="master-preview">
+                <div class="master-preview-head">
+                    <span class="preview-label">Master out</span>
+                    <span class="live-dot" aria-hidden="true"></span>
+                </div>
+                <canvas id="preview-canvas"></canvas>
+            </div>
+        </div>
+    </section>
+
+    <footer class="console-bar" aria-label="Command console">
+        <span class="console-brand"><span class="console-dot" aria-hidden="true"></span>Console</span>
+        <span class="console-prompt" aria-hidden="true">›</span>
+        <input type="text" id="command-input" placeholder="Type a command — try “help”" aria-label="Command input" autocomplete="off">
+        <div class="command-output" id="command-output" role="status" aria-live="polite"></div>
+    </footer>
+    <!-- Workspace preparation -->
+    <div class="modal-shell workspace-overlay hidden" id="workspace-overlay">
+        <div class="modal workspace-modal" role="dialog" aria-modal="true" aria-labelledby="workspace-title">
+            <div class="modal-head">
+                <div>
+                    <span class="eyebrow">Device profile</span>
+                    <h2 id="workspace-title">Workspace preparation</h2>
+                </div>
+                <button class="btn btn-icon" id="workspace-close" type="button" aria-label="Close">
+                    <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+                </button>
+            </div>
+
+            <p class="modal-desc">
+                A short benchmark measures this machine and tailors the renderer to it.
+                Only features that stay inside the frame budget are enabled, so the
+                interface and the projector stay smooth during a set.
+            </p>
+
+            <div class="workspace-progress">
+                <div class="workspace-progress-bar" id="bench-progress"></div>
+            </div>
+            <div class="workspace-status" id="bench-status">Idle — run the benchmark to profile this device.</div>
+
+            <div class="workspace-columns">
+                <div class="workspace-block">
+                    <h3>System checks</h3>
+                    <div class="workspace-checks" id="bench-checks"></div>
+                </div>
+                <div class="workspace-block">
+                    <h3>Benchmark</h3>
+                    <div class="workspace-results" id="bench-results"></div>
+                </div>
+            </div>
+
+            <div class="workspace-profile" id="bench-profile">
+                Device profile not measured yet.
+            </div>
+
+            <div class="modal-actions">
+                <button class="btn btn-ghost" id="btn-bench-run" type="button">Run benchmark</button>
+                <button class="btn btn-primary" id="btn-bench-apply" type="button">Apply recommended</button>
+            </div>
+        </div>
+    </div>
+    <!-- Keyboard shortcuts -->
+    <div class="modal-shell keyboard-overlay hidden" id="keyboard-overlay">
+        <div class="modal keyboard-modal" role="dialog" aria-modal="true" aria-labelledby="keys-title">
+            <div class="modal-head">
+                <div>
+                    <span class="eyebrow">Reference</span>
+                    <h2 id="keys-title">Keyboard shortcuts</h2>
+                </div>
+                <button class="btn btn-icon" id="close-keys" type="button" aria-label="Close">
+                    <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+                </button>
+            </div>
+
+            <div class="shortcuts-grid">
+                <div class="shortcut-section">
+                    <h3>Playback</h3>
+                    <div class="shortcut-item"><kbd>1–8, Q–I, A–K, Z–M</kbd><span>Play pads 1–32</span></div>
+                    <div class="shortcut-item"><kbd>Space</kbd><span>Stop all clips</span></div>
+                    <div class="shortcut-item"><kbd>Tab</kbd><span>Select next pad</span></div>
+                </div>
+                <div class="shortcut-section">
+                    <h3>Navigation</h3>
+                    <div class="shortcut-item"><kbd>Arrow keys</kbd><span>Move pad selection</span></div>
+                    <div class="shortcut-item"><kbd>Enter</kbd><span>Play selected pad</span></div>
+                </div>
+                <div class="shortcut-section">
+                    <h3>Editing</h3>
+                    <div class="shortcut-item"><kbd>[ / ]</kbd><span>Set in / out point</span></div>
+                    <div class="shortcut-item"><kbd>Ctrl C / Ctrl V</kbd><span>Copy / paste pad</span></div>
+                    <div class="shortcut-item"><kbd>Delete</kbd><span>Clear selected pad</span></div>
+                </div>
+                <div class="shortcut-section">
+                    <h3>Control</h3>
+                    <div class="shortcut-item"><kbd>F11</kbd><span>Fullscreen</span></div>
+                    <div class="shortcut-item"><kbd>P</kbd><span>Open projector</span></div>
+                    <div class="shortcut-item"><kbd>M</kbd><span>MIDI learn</span></div>
+                    <div class="shortcut-item"><kbd>G</kbd><span>Toggle glitch</span></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Reusable confirm / prompt dialog -->
+    <div class="modal-shell dialog-overlay hidden" id="dialog-overlay">
+        <div class="modal dialog" role="dialog" aria-modal="true" aria-labelledby="dialog-title">
+            <div class="modal-head">
+                <div>
+                    <span class="eyebrow" id="dialog-eyebrow">Confirm</span>
+                    <h2 id="dialog-title">Are you sure?</h2>
+                </div>
+                <button class="btn btn-icon" id="dialog-close" type="button" aria-label="Close">
+                    <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+                </button>
+            </div>
+            <p class="modal-desc" id="dialog-message"></p>
+            <label class="dialog-field hidden" id="dialog-input-wrap">
+                <span class="field-label" id="dialog-input-label">Name</span>
+                <input type="text" class="input" id="dialog-input" maxlength="80" autocomplete="off">
+            </label>
+            <div class="modal-actions">
+                <button class="btn btn-ghost" id="dialog-cancel" type="button">Cancel</button>
+                <button class="btn btn-primary" id="dialog-confirm" type="button">Confirm</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="toast-region" id="toast-region" aria-live="polite" aria-atomic="false"></div>
+
+    <script type="module" src="js/app.js"></script>
+
+</body>
+</html>

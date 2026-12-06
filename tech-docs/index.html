@@ -1,0 +1,1391 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="color-scheme" content="dark">
+    <title>microVJ - техническая документация</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <header class="topbar">
+        <div class="brand">
+            <span class="brand-mark">micro<span>VJ</span></span>
+            <span class="brand-sub">техдокументация</span>
+        </div>
+        <div class="topbar-tail">
+            <nav class="doc-switch" aria-label="Разделы документации">
+                <a href="../docs/index.html">Инструкция</a>
+                <a class="active" href="index.html">Техдокументация</a>
+            </nav>
+            <span class="version-chip">v2.0</span>
+        </div>
+    </header>
+
+    <div class="layout">
+        <nav class="sidebar" aria-label="Содержание">
+            <div class="nav-group">
+                <div class="nav-group-title">Обзор</div>
+                <a href="#intro">Введение</a>
+                <a href="#files">Структура проекта</a>
+                <a href="#architecture">Архитектура</a>
+            </div>
+            <div class="nav-group">
+                <div class="nav-group-title">Протокол</div>
+                <a href="#protocol">Связь окон</a>
+                <a href="#messages">Таблица сообщений</a>
+            </div>
+            <div class="nav-group">
+                <div class="nav-group-title">Схемы пайплайнов</div>
+                <a href="#pipe-load">Загрузка клипа</a>
+                <a href="#pipe-play">Триггер пэда</a>
+                <a href="#pipe-render">Рендер проектора</a>
+                <a href="#pipe-bench">Бенчмарк</a>
+                <a href="#pipe-midi">MIDI</a>
+            </div>
+            <div class="nav-group">
+                <div class="nav-group-title">Данные</div>
+                <a href="#state">Состояние</a>
+                <a href="#pad-model">Модель пэда</a>
+                <a href="#project-file">Файл .vjproj</a>
+                <a href="#profile">Профиль устройства</a>
+                <a href="#events">События EventBus</a>
+            </div>
+            <div class="nav-group">
+                <div class="nav-group-title">API</div>
+                <a href="#api-core">core</a>
+                <a href="#api-media">media</a>
+                <a href="#api-live">live</a>
+                <a href="#api-ui">ui</a>
+                <a href="#api-output">output</a>
+                <a href="#api-projector">projector</a>
+            </div>
+            <div class="nav-group">
+                <div class="nav-group-title">Эксплуатация</div>
+                <a href="#performance">Производительность</a>
+                <a href="#tests">Тесты и сборка</a>
+                <a href="#extend">Расширение</a>
+            </div>
+        </nav>
+
+        <main>
+            <span class="eyebrow">Техническая документация</span>
+            <h1>Устройство microVJ</h1>
+            <p class="lead">Статическое приложение на нативных ES-модулях. Два HTML-документа, общий протокол BroadcastChannel и никакого бандлера: браузер загружает модули напрямую.</p>
+            <p>Документ описывает архитектуру, потоки данных, протокол между окнами и API каждого модуля. Все утверждения сверены с исходниками в каталоге <code>js/</code> версии 2.0.</p>
+
+            <h2 id="intro">Введение</h2>
+            <p>Проект решает одну задачу: дать VJ сетку сэмплов и отдельный чистый выход. Операторская консоль управляет состоянием, проектор декодирует видео и рисует кадр. Разделение убирает двойное декодирование: пульт никогда не проигрывает видео, он только читает метаданные и делает превью для пэдов.</p>
+            <p>Всё общение между окнами идёт через <code>BroadcastChannel</code> с именем <code>vj-sync</code>. Сообщения описаны константами в <code>js/core/protocol.js</code>, поэтому тип сообщения не дублируется строками по коду. Рендер полностью в проекторе: эффекты, переходы, глитч и адаптивное качество живут в <code>js/output/projector/*</code>.</p>
+
+            <h2 id="files">Структура проекта</h2>
+<pre><code>index.html            пульт, подключает js/app.js
+projector.html        вывод, подключает js/output/projector.js
+styles.css            стили пульта
+projector.css         стили окна вывода
+build.mjs             сборка dist/ и .htaccess
+verify-dist.mjs       проверка импортов и ассетов сборки
+selftest.html         браузерный тест с генерацией клипов
+smoke.html            быстрый тест интерфейса без медиа
+
+js/
+  app.js              точка входа пульта, порядок инициализации
+
+  core/
+    config.js         константы, дефолты, clone()
+    protocol.js       CHANNEL_NAME, MSG
+    utils.js          formatTime, clamp, midiNoteName, throttle
+    event-bus.js      EventBus
+    state.js          StateModule
+    storage.js        StorageModule, проекты и сцены
+
+  media/
+    video.js          VideoModule, метаданные, превью, refcount
+    glitch.js         applyGlitch и шесть пиксельных проходов
+
+  live/
+    pads.js           PadModule
+    mixer.js          MixerModule
+    effects.js        EffectsModule
+    midi.js           MIDIModule
+
+  ui/
+    ui.js             UIModule
+    monitor.js        MonitorModule
+    benchmark.js      BenchmarkModule
+    workspace.js      WorkspaceModule
+
+  output/
+    bridge.js         ProjectorModule, канал пульта
+    preview.js        PreviewModule, Master Out
+    projector.js      загрузка окна проектора
+    projector/
+      link.js         bus и post()
+      state.js        STATE
+      dom.js          ссылки на DOM и resize
+      settings.js     константы рендера, DEFAULT_CAPS
+      status.js       строка статуса и оверлей ожидания
+      capabilities.js caps и applyCapabilities()
+      transitions.js  transitionEnabled, easeProgress
+      draw.js         fitContain, buildFilter
+      layers.js       жизненный цикл слоёв
+      glitch-pass.js  GlitchPass
+      renderer.js     render loop
+      preview.js      sendPreviewFrame
+      stats.js        fps и PROJECTOR_STATS
+      commands.js     handleMessage()</code></pre>
+
+            <p>Порядок инициализации пульта задан в <code>js/app.js</code>: PadModule, MixerModule, EffectsModule, ProjectorModule, UIModule, MonitorModule, WorkspaceModule, затем MIDIModule. После этого выбирается первый пэд и запускается BenchmarkModule, который либо берёт профиль из кэша, либо открывает окно подготовки.</p>
+
+            <h2 id="architecture">Архитектура</h2>
+            <p>Код разделён по слоям. core не знает про DOM, media не знает про пульт, live связывает состояние и вывод, ui рисует интерфейс и слушает ввод, output отвечает за связь и рендер. Правило простое: состояние меняется только через <code>StateModule</code>, а окна не трогают DOM друг друга.</p>
+
+            <figure class="diagram">
+                <svg viewBox="0 0 900 500" role="img" aria-labelledby="dg-arch-title">
+                    <title id="dg-arch-title">Архитектура двух окон и модулей</title>
+                    <defs>
+                        <marker id="a-arch" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                            <path d="M0 0 L10 5 L0 10 z" fill="#e6b25b"></path>
+                        </marker>
+                        <marker id="a-arch-m" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                            <path d="M0 0 L10 5 L0 10 z" fill="#737987"></path>
+                        </marker>
+                    </defs>
+
+                    <rect class="dg-band" x="196" y="40" width="250" height="430" rx="14"></rect>
+                    <text class="dg-s" x="210" y="62">ОКНО ПУЛЬТА · INDEX.HTML</text>
+
+                    <rect class="dg-box" x="210" y="78" width="222" height="62" rx="8"></rect>
+                    <text class="dg-t" x="224" y="102">UI · интерфейс</text>
+                    <text class="dg-m" x="224" y="120">ui.js · monitor.js · workspace.js</text>
+
+                    <rect class="dg-box" x="210" y="154" width="222" height="62" rx="8"></rect>
+                    <text class="dg-t" x="224" y="178">Live · перформанс</text>
+                    <text class="dg-m" x="224" y="196">pads · mixer · effects · midi</text>
+
+                    <rect class="dg-box" x="210" y="230" width="222" height="62" rx="8"></rect>
+                    <text class="dg-t" x="224" y="254">Core · состояние</text>
+                    <text class="dg-m" x="224" y="272">state · storage · config · protocol</text>
+
+                    <rect class="dg-box" x="210" y="306" width="222" height="44" rx="8"></rect>
+                    <text class="dg-t" x="224" y="325">Media · клипы</text>
+                    <text class="dg-m" x="224" y="341">video.js · метаданные, превью, refcount</text>
+
+                    <rect class="dg-box-blue" x="210" y="362" width="222" height="42" rx="8"></rect>
+                    <text class="dg-t" x="224" y="381">Bridge · связь</text>
+                    <text class="dg-m" x="224" y="396">output/bridge.js</text>
+
+                    <rect class="dg-box-blue" x="210" y="416" width="222" height="42" rx="8"></rect>
+                    <text class="dg-t" x="224" y="435">Preview · Master Out</text>
+                    <text class="dg-m" x="224" y="450">output/preview.js</text>
+
+                    <rect class="dg-box" x="12" y="110" width="150" height="40" rx="8"></rect>
+                    <text class="dg-m" x="87" y="135" text-anchor="middle">видеофайлы</text>
+                    <rect class="dg-box" x="12" y="164" width="150" height="40" rx="8"></rect>
+                    <text class="dg-m" x="87" y="189" text-anchor="middle">мышь и drag</text>
+                    <rect class="dg-box" x="12" y="218" width="150" height="40" rx="8"></rect>
+                    <text class="dg-m" x="87" y="243" text-anchor="middle">клавиатура</text>
+                    <rect class="dg-box" x="12" y="272" width="150" height="40" rx="8"></rect>
+                    <text class="dg-m" x="87" y="297" text-anchor="middle">MIDI-контроллер</text>
+                    <text class="dg-s" x="87" y="98" text-anchor="middle">ВВОД</text>
+
+                    <line class="dg-line" x1="162" y1="130" x2="204" y2="130" marker-end="url(#a-arch)"></line>
+                    <line class="dg-line" x1="162" y1="238" x2="204" y2="238" marker-end="url(#a-arch)"></line>
+
+                    <line class="dg-line" x1="321" y1="140" x2="321" y2="150" marker-end="url(#a-arch)"></line>
+                    <line class="dg-line" x1="321" y1="216" x2="321" y2="226" marker-end="url(#a-arch)" marker-start="url(#a-arch)"></line>
+                    <line class="dg-line" x1="321" y1="292" x2="321" y2="302" marker-end="url(#a-arch)" marker-start="url(#a-arch)"></line>
+
+                    <rect class="dg-box-accent" x="466" y="40" width="64" height="430" rx="14"></rect>
+                    <text class="dg-a" x="498" y="255" text-anchor="middle" transform="rotate(-90 498 255)">BROADCASTCHANNEL · VJ-SYNC</text>
+
+                    <rect class="dg-band" x="544" y="40" width="220" height="430" rx="14"></rect>
+                    <text class="dg-s" x="558" y="62">ОКНО ПРОЕКТОРА · PROJECTOR.HTML</text>
+
+                    <rect class="dg-box" x="556" y="78" width="196" height="48" rx="8"></rect>
+                    <text class="dg-t" x="570" y="98">commands · диспетчер</text>
+                    <text class="dg-m" x="570" y="114">handleMessage(data)</text>
+
+                    <rect class="dg-box" x="556" y="136" width="196" height="48" rx="8"></rect>
+                    <text class="dg-t" x="570" y="156">layers · video элементы</text>
+                    <text class="dg-m" x="570" y="172">play, stop, park, audio</text>
+
+                    <rect class="dg-box" x="556" y="194" width="196" height="48" rx="8"></rect>
+                    <text class="dg-t" x="570" y="214">renderer · композитор</text>
+                    <text class="dg-m" x="570" y="230">scene, transition, quality</text>
+
+                    <rect class="dg-box" x="556" y="252" width="196" height="40" rx="8"></rect>
+                    <text class="dg-t" x="570" y="277">glitch-pass · CPU буфер</text>
+
+                    <rect class="dg-box" x="556" y="302" width="196" height="48" rx="8"></rect>
+                    <text class="dg-t" x="570" y="322">preview · stats</text>
+                    <text class="dg-m" x="570" y="338">кадры в пульт, метрики</text>
+
+                    <rect class="dg-box" x="556" y="360" width="196" height="40" rx="8"></rect>
+                    <text class="dg-t" x="570" y="385">link · BroadcastChannel</text>
+
+                    <rect class="dg-box-green" x="776" y="156" width="116" height="190" rx="10"></rect>
+                    <text class="dg-s" x="834" y="180" text-anchor="middle">ВЫВОД</text>
+                    <text class="dg-m" x="834" y="216" text-anchor="middle">canvas экрана</text>
+                    <text class="dg-m" x="834" y="248" text-anchor="middle">звук клипов</text>
+                    <text class="dg-m" x="834" y="280" text-anchor="middle">Master Out</text>
+                    <text class="dg-m" x="834" y="312" text-anchor="middle">панель монитора</text>
+
+                    <path class="dg-dash" d="M432 178 H442 V383 H434" marker-end="url(#a-arch-m)"></path>
+                    <line class="dg-line" x1="432" y1="383" x2="462" y2="383" marker-end="url(#a-arch)"></line>
+                    <line class="dg-line" x1="530" y1="102" x2="552" y2="102" marker-end="url(#a-arch)"></line>
+                    <line class="dg-line" x1="654" y1="126" x2="654" y2="132" marker-end="url(#a-arch)"></line>
+                    <line class="dg-line" x1="654" y1="184" x2="654" y2="190" marker-end="url(#a-arch)"></line>
+                    <line class="dg-line" x1="654" y1="242" x2="654" y2="248" marker-end="url(#a-arch)"></line>
+                    <path class="dg-dash" d="M752 214 H760 V326 H754" marker-end="url(#a-arch-m)"></path>
+                    <line class="dg-line" x1="556" y1="326" x2="534" y2="326" marker-end="url(#a-arch)"></line>
+                    <line class="dg-line" x1="752" y1="210" x2="772" y2="210" marker-end="url(#a-arch)"></line>
+                    <path class="dg-dash" d="M464 437 H434" marker-end="url(#a-arch-m)"></path>
+
+                    <text class="dg-a" x="471" y="96">команды</text>
+                    <text class="dg-a" x="471" y="376">команды</text>
+                    <text class="dg-a" x="440" y="471" text-anchor="end">кадры, статистика</text>
+
+                    <text class="dg-m" x="450" y="492" text-anchor="middle">Окна не имеют доступа к DOM друг друга: только сообщения канала</text>
+                </svg>
+                <figcaption><b>Рис. 1.</b> Два окна и слои модулей. Оператор меняет состояние и отправляет команды, проектор возвращает кадры превью и статистику.</figcaption>
+            </figure>
+
+            <p>Границы ответственности держатся на трёх соглашениях. Первое: любой модуль пульта получает состояние через <code>StateModule</code>, а не через DOM. Второе: проектор не хранит пользовательские настройки, он принимает их сообщениями и живёт до закрытия окна. Третье: модули проектора не импортируют модули пульта, общий код лежит только в <code>core/</code> и <code>media/glitch.js</code>.</p>
+            <p>Из этого следует практический эффект: закрытие проектора ничего не ломает в пульте, а перезагрузка пульта восстанавливает проектор запросом <code>PROJECTOR_QUERY</code>. Новое окно проектора сразу получает эффекты, переход и профиль через <code>INIT</code>.</p>
+
+            <h2 id="protocol">Связь окон</h2>
+            <p>Канал создаётся один раз в каждом окне: в пульте это <code>ProjectorModule.init()</code> из <code>output/bridge.js</code>, в проекторе - <code>bus</code> из <code>output/projector/link.js</code>. Сообщение имеет вид <code>{ type, data }</code>, у сообщений без полезной нагрузки поле <code>data</code> может отсутствовать.</p>
+
+            <figure class="diagram">
+                <svg viewBox="0 0 760 560" role="img" aria-labelledby="dg-seq-title">
+                    <title id="dg-seq-title">Последовательность сообщений между окнами</title>
+                    <defs>
+                        <marker id="a-seq" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                            <path d="M0 0 L10 5 L0 10 z" fill="#e6b25b"></path>
+                        </marker>
+                    </defs>
+
+                    <rect class="dg-box-blue" x="30" y="8" width="200" height="38" rx="8"></rect>
+                    <text class="dg-t" x="130" y="32" text-anchor="middle">Пульт · bridge.js</text>
+                    <rect class="dg-box" x="530" y="8" width="200" height="38" rx="8"></rect>
+                    <text class="dg-t" x="630" y="32" text-anchor="middle">Проектор · link/commands</text>
+
+                    <line class="dg-dash" x1="130" y1="46" x2="130" y2="540"></line>
+                    <line class="dg-dash" x1="630" y1="46" x2="630" y2="540"></line>
+
+                    <line class="dg-line" x1="16" y1="60" x2="16" y2="510" marker-end="url(#a-seq)"></line>
+                    <text class="dg-s" x="24" y="78">ВРЕМЯ</text>
+
+                    <line class="dg-line-accent" x1="132" y1="90" x2="626" y2="90" marker-end="url(#a-seq)"></line>
+                    <text class="dg-a" x="380" y="82" text-anchor="middle">PROJECTOR_QUERY</text>
+                    <text class="dg-m" x="380" y="106" text-anchor="middle">пульт загрузился и ищет открытый проектор</text>
+
+                    <line class="dg-line-accent" x1="628" y1="140" x2="134" y2="140" marker-end="url(#a-seq)"></line>
+                    <text class="dg-a" x="380" y="132" text-anchor="middle">PROJECTOR_READY</text>
+                    <text class="dg-m" x="380" y="156" text-anchor="middle">ответ живого окна, пульт отправляет состояние</text>
+
+                    <line class="dg-line-accent" x1="132" y1="190" x2="626" y2="190" marker-end="url(#a-seq)"></line>
+                    <text class="dg-a" x="380" y="182" text-anchor="middle">INIT</text>
+                    <text class="dg-m" x="380" y="206" text-anchor="middle">проектор отмечает operatorConnected = true</text>
+
+                    <line class="dg-line-accent" x1="132" y1="236" x2="626" y2="236" marker-end="url(#a-seq)"></line>
+                    <text class="dg-a" x="380" y="228" text-anchor="middle">SET_CAPABILITIES</text>
+                    <text class="dg-m" x="380" y="252" text-anchor="middle">sceneWidth, sceneHeight, glitchTypes, previewInterval</text>
+
+                    <line class="dg-line-accent" x1="132" y1="282" x2="626" y2="282" marker-end="url(#a-seq)"></line>
+                    <text class="dg-a" x="380" y="274" text-anchor="middle">UPDATE_EFFECTS · UPDATE_TRANSITION</text>
+                    <text class="dg-m" x="380" y="298" text-anchor="middle">начальное состояние картинки</text>
+
+                    <line class="dg-line-accent" x1="132" y1="338" x2="626" y2="338" marker-end="url(#a-seq)"></line>
+                    <text class="dg-a" x="380" y="330" text-anchor="middle">STOP_ALL, затем PLAY_VIDEO</text>
+                    <text class="dg-m" x="380" y="354" text-anchor="middle">URL клипа, канал, in/out, loop, speed, opacity, volume</text>
+
+                    <line class="dg-line-accent" x1="132" y1="394" x2="626" y2="394" marker-end="url(#a-seq)"></line>
+                    <text class="dg-a" x="380" y="386" text-anchor="middle">UPDATE_CHANNEL · UPDATE_EFFECTS</text>
+                    <text class="dg-m" x="380" y="410" text-anchor="middle">на каждое движение фейдера или ручки эффекта</text>
+
+                    <line class="dg-line-accent" x1="628" y1="452" x2="134" y2="452" marker-end="url(#a-seq)"></line>
+                    <text class="dg-a" x="380" y="444" text-anchor="middle">PREVIEW_FRAME</text>
+                    <text class="dg-m" x="380" y="468" text-anchor="middle">сырые RGBA-пиксели 320×180, примерно 8 раз в секунду</text>
+
+                    <line class="dg-line-accent" x1="628" y1="508" x2="134" y2="508" marker-end="url(#a-seq)"></line>
+                    <text class="dg-a" x="380" y="500" text-anchor="middle">PROJECTOR_STATS</text>
+                    <text class="dg-m" x="380" y="524" text-anchor="middle">fps, quality, layers, glitch, signal, разрешение</text>
+                </svg>
+                <figcaption><b>Рис. 2.</b> Обмен сообщениями. Команды идут в проектор, кадры превью и статистика возвращаются в пульт.</figcaption>
+            </figure>
+
+            <p>Ответ <code>PROJECTOR_READY</code> приходит и при запросе, и при открытии нового окна. Поэтому после перезагрузки пульта проектор не остаётся с настройками по умолчанию: пульт сразу отправляет <code>INIT</code>, <code>SET_CAPABILITIES</code>, <code>UPDATE_EFFECTS</code> и <code>UPDATE_TRANSITION</code>.</p>
+
+            <h2 id="messages">Таблица сообщений</h2>
+            <div class="table-wrap"><table>
+                    <tr><th>Тип</th><th>Направление</th><th>Полезная нагрузка</th></tr>
+                    <tr><td>PROJECTOR_QUERY</td><td>пульт → проектор</td><td>нет</td></tr>
+                    <tr><td>INIT</td><td>пульт → проектор</td><td>нет</td></tr>
+                    <tr><td>PLAY_VIDEO</td><td>пульт → проектор</td><td><code>{ padIndex, videoUrl, channelIndex, settings }</code></td></tr>
+                    <tr><td>STOP_VIDEO</td><td>пульт → проектор</td><td><code>{ padIndex }</code></td></tr>
+                    <tr><td>STOP_ALL</td><td>пульт → проектор</td><td>нет</td></tr>
+                    <tr><td>UPDATE_CHANNEL</td><td>пульт → проектор</td><td><code>{ channelIndex, settings }</code>, частичный набор полей</td></tr>
+                    <tr><td>UPDATE_EFFECTS</td><td>пульт → проектор</td><td>объект <code>masterEffects</code>, включая <code>glitch</code></td></tr>
+                    <tr><td>UPDATE_TRANSITION</td><td>пульт → проектор</td><td><code>{ type, duration, easing }</code></td></tr>
+                    <tr><td>SET_CAPABILITIES</td><td>пульт → проектор</td><td>объект <code>caps</code> из профиля</td></tr>
+                    <tr><td>PROJECTOR_READY</td><td>проектор → пульт</td><td>нет</td></tr>
+                    <tr><td>PREVIEW_FRAME</td><td>проектор → пульт</td><td><code>{ width, height, pixels }</code>, Uint8ClampedArray RGBA</td></tr>
+                    <tr><td>PROJECTOR_STATS</td><td>проектор → пульт</td><td>см. stats.js</td></tr>
+                </table></div>
+
+            <p>Поля <code>settings</code> в <code>PLAY_VIDEO</code>: <code>inPoint</code> и <code>outPoint</code> в миллисекундах, <code>loop</code>, <code>speed</code>, <code>opacity</code>, <code>volume</code>, <code>blendMode</code>. В <code>UPDATE_CHANNEL</code> передаются только изменившиеся поля, проектор применяет их к живому слою. Сообщение эффектов содержит полный объект, потому что значения дешёвые, а частичное слияние усложнило бы отладку.</p>
+            <p>Статистика содержит: <code>fps</code>, <code>quality</code> в процентах, <code>sceneWidth</code>, <code>sceneHeight</code>, <code>layers</code>, <code>outgoing</code>, <code>glitch</code>, <code>signal</code>, <code>connected</code>, <code>width</code>, <code>height</code>. Отправка идёт не чаще двух раз в секунду, кадр превью не чаще, чем задаёт <code>caps.previewInterval</code> (по умолчанию 120 мс).</p>
+
+            <h2 id="pipe-load">Загрузка клипа</h2>
+            <p>Файл проходит через <code>VideoModule.loadVideo()</code>. Модуль создаёт временный <code>video</code>-элемент, ждёт метаданные, выставляет текущее время чуть дальше нуля и снимает кадр в canvas 160 на 90. Результат содержит файл, blob-URL, имя, длительность, размеры и превью в формате JPEG data URL.</p>
+
+            <figure class="diagram">
+                <svg viewBox="0 0 900 300" role="img" aria-labelledby="dg-load-title">
+                    <title id="dg-load-title">Пайплайн загрузки и назначения клипа</title>
+                    <defs>
+                        <marker id="a-load" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                            <path d="M0 0 L10 5 L0 10 z" fill="#e6b25b"></path>
+                        </marker>
+                    </defs>
+
+                    <rect class="dg-box" x="10" y="30" width="180" height="62" rx="8"></rect>
+                    <text class="dg-t" x="100" y="55" text-anchor="middle">Файл</text>
+                    <text class="dg-m" x="100" y="74" text-anchor="middle">input или drag&amp;drop</text>
+
+                    <rect class="dg-box-accent" x="230" y="30" width="180" height="62" rx="8"></rect>
+                    <text class="dg-t" x="320" y="55" text-anchor="middle">loadVideo(file)</text>
+                    <text class="dg-m" x="320" y="74" text-anchor="middle">метаданные и кадр</text>
+
+                    <rect class="dg-box" x="450" y="30" width="180" height="62" rx="8"></rect>
+                    <text class="dg-t" x="540" y="55" text-anchor="middle">библиотека</text>
+                    <text class="dg-m" x="540" y="74" text-anchor="middle">state.videoLibrary</text>
+
+                    <rect class="dg-box" x="670" y="30" width="180" height="62" rx="8"></rect>
+                    <text class="dg-t" x="760" y="55" text-anchor="middle">выбор клипа</text>
+                    <text class="dg-m" x="760" y="74" text-anchor="middle">перетаскивание на пэд</text>
+
+                    <line class="dg-line" x1="192" y1="61" x2="228" y2="61" marker-end="url(#a-load)"></line>
+                    <line class="dg-line" x1="412" y1="61" x2="448" y2="61" marker-end="url(#a-load)"></line>
+                    <line class="dg-line" x1="632" y1="61" x2="668" y2="61" marker-end="url(#a-load)"></line>
+
+                    <path class="dg-line" d="M760 94 V124 H100 V176" marker-end="url(#a-load)"></path>
+
+                    <rect class="dg-box-accent" x="10" y="178" width="180" height="62" rx="8"></rect>
+                    <text class="dg-t" x="100" y="203" text-anchor="middle">assignVideoToPad</text>
+                    <text class="dg-m" x="100" y="222" text-anchor="middle">PadModule</text>
+
+                    <rect class="dg-box" x="230" y="178" width="180" height="62" rx="8"></rect>
+                    <text class="dg-t" x="320" y="203" text-anchor="middle">refcount URL</text>
+                    <text class="dg-m" x="320" y="222" text-anchor="middle">retain / release</text>
+
+                    <rect class="dg-box" x="450" y="178" width="180" height="62" rx="8"></rect>
+                    <text class="dg-t" x="540" y="203" text-anchor="middle">setPad</text>
+                    <text class="dg-m" x="540" y="222" text-anchor="middle">событие pad:updated</text>
+
+                    <rect class="dg-box-green" x="670" y="178" width="180" height="62" rx="8"></rect>
+                    <text class="dg-t" x="760" y="203" text-anchor="middle">обновление UI</text>
+                    <text class="dg-m" x="760" y="222" text-anchor="middle">пэд и микшер</text>
+
+                    <line class="dg-line" x1="192" y1="209" x2="228" y2="209" marker-end="url(#a-load)"></line>
+                    <line class="dg-line" x1="412" y1="209" x2="448" y2="209" marker-end="url(#a-load)"></line>
+                    <line class="dg-line" x1="632" y1="209" x2="668" y2="209" marker-end="url(#a-load)"></line>
+
+                    <text class="dg-m" x="450" y="276" text-anchor="middle">Blob-URL живёт, пока на него ссылаются библиотека или пэд. Последний release вызывает revokeObjectURL.</text>
+                </svg>
+                <figcaption><b>Рис. 3.</b> Загрузка файла и назначение на пэд. Счётчик ссылок не даёт отозвать URL, пока клип ещё нужен.</figcaption>
+            </figure>
+
+            <p>Счётчик ссылок закрывает утечку длинных сессий. Библиотека держит одну ссылку на клип, каждый пэд ещё одну. При замене клипа на пэде старый адрес освобождается, при очистке пэда тоже. <code>VideoModule.releaseAll()</code> вызывается на <code>beforeunload</code> и снимает остаток.</p>
+            <p>Загрузка ограничена тайм-аутами: 10 секунд на метаданные и 4 секунды на кадр превью. Если контейнер не отдаёт <code>seeked</code>, срабатывает резервный таймер и клип всё равно попадает в библиотеку. Ошибка одного файла не отменяет остальные.</p>
+
+            <h2 id="pipe-play">Триггер пэда</h2>
+            <p>Щелчок, клавиша и MIDI-нота сходятся в одну точку: <code>PadModule.playPad(index)</code>. Дальше модуль останавливает другие пэды, создаёт или находит канал микшера, обновляет состояние и отправляет команду в проектор. В проекторе старые слои переводятся в режим затухания, новый слой создаётся с приглушённым звуком.</p>
+
+            <figure class="diagram">
+                <svg viewBox="0 0 900 400" role="img" aria-labelledby="dg-play-title">
+                    <title id="dg-play-title">Пайплайн запуска и остановки клипа</title>
+                    <defs>
+                        <marker id="a-play" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                            <path d="M0 0 L10 5 L0 10 z" fill="#e6b25b"></path>
+                        </marker>
+                        <marker id="a-play-m" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                            <path d="M0 0 L10 5 L0 10 z" fill="#737987"></path>
+                        </marker>
+                    </defs>
+
+                    <text class="dg-s" x="10" y="24">ПУЛЬТ · ЗАПУСК</text>
+
+                    <rect class="dg-box" x="8" y="34" width="166" height="60" rx="8"></rect>
+                    <text class="dg-t" x="91" y="58" text-anchor="middle">ввод</text>
+                    <text class="dg-m" x="91" y="76" text-anchor="middle">клик · клавиша · нота</text>
+
+                    <rect class="dg-box-accent" x="186" y="34" width="166" height="60" rx="8"></rect>
+                    <text class="dg-t" x="269" y="58" text-anchor="middle">playPad(index)</text>
+                    <text class="dg-m" x="269" y="76" text-anchor="middle">PadModule</text>
+
+                    <rect class="dg-box" x="364" y="34" width="166" height="60" rx="8"></rect>
+                    <text class="dg-t" x="447" y="58" text-anchor="middle">подготовка</text>
+                    <text class="dg-m" x="447" y="76" text-anchor="middle">стоп других, канал</text>
+
+                    <rect class="dg-box" x="542" y="34" width="166" height="60" rx="8"></rect>
+                    <text class="dg-t" x="625" y="58" text-anchor="middle">bridge.playVideo</text>
+                    <text class="dg-m" x="625" y="76" text-anchor="middle">ProjectorModule</text>
+
+                    <rect class="dg-box-accent" x="720" y="34" width="166" height="60" rx="8"></rect>
+                    <text class="dg-t" x="803" y="58" text-anchor="middle">BroadcastChannel</text>
+                    <text class="dg-m" x="803" y="76" text-anchor="middle">STOP_ALL, PLAY_VIDEO</text>
+
+                    <line class="dg-line" x1="176" y1="64" x2="184" y2="64" marker-end="url(#a-play)"></line>
+                    <line class="dg-line" x1="354" y1="64" x2="362" y2="64" marker-end="url(#a-play)"></line>
+                    <line class="dg-line" x1="532" y1="64" x2="540" y2="64" marker-end="url(#a-play)"></line>
+                    <line class="dg-line" x1="710" y1="64" x2="718" y2="64" marker-end="url(#a-play)"></line>
+
+                    <path class="dg-line" d="M803 96 V122 H350 V168" marker-end="url(#a-play)"></path>
+
+                    <text class="dg-s" x="270" y="156">ПРОЕКТОР</text>
+
+                    <rect class="dg-box" x="250" y="170" width="200" height="60" rx="8"></rect>
+                    <text class="dg-t" x="350" y="194" text-anchor="middle">commands.handleMessage</text>
+                    <text class="dg-m" x="350" y="212" text-anchor="middle">диспетчер сообщений</text>
+
+                    <rect class="dg-box-accent" x="470" y="170" width="200" height="60" rx="8"></rect>
+                    <text class="dg-t" x="570" y="194" text-anchor="middle">layers.playVideo</text>
+                    <text class="dg-m" x="570" y="212" text-anchor="middle">park старых, новый video</text>
+
+                    <rect class="dg-box-green" x="690" y="170" width="200" height="60" rx="8"></rect>
+                    <text class="dg-t" x="790" y="194" text-anchor="middle">renderer</text>
+                    <text class="dg-m" x="790" y="212" text-anchor="middle">слой готов к отрисовке</text>
+
+                    <line class="dg-line" x1="452" y1="200" x2="468" y2="200" marker-end="url(#a-play)"></line>
+                    <line class="dg-line" x1="672" y1="200" x2="688" y2="200" marker-end="url(#a-play)"></line>
+
+                    <text class="dg-s" x="10" y="278">ОСТАНОВКА</text>
+
+                    <rect class="dg-box" x="8" y="290" width="190" height="60" rx="8"></rect>
+                    <text class="dg-t" x="103" y="314" text-anchor="middle">stopPad / конец</text>
+                    <text class="dg-m" x="103" y="332" text-anchor="middle">stop all по Space</text>
+
+                    <rect class="dg-box" x="220" y="290" width="210" height="60" rx="8"></rect>
+                    <text class="dg-t" x="325" y="314" text-anchor="middle">удаление канала</text>
+                    <text class="dg-m" x="325" y="332" text-anchor="middle">STOP_VIDEO, removeChannel</text>
+
+                    <rect class="dg-box" x="452" y="290" width="200" height="60" rx="8"></rect>
+                    <text class="dg-t" x="552" y="314" text-anchor="middle">parkChannel</text>
+                    <text class="dg-m" x="552" y="332" text-anchor="middle">fade или dispose</text>
+
+                    <rect class="dg-box" x="674" y="290" width="216" height="60" rx="8"></rect>
+                    <text class="dg-t" x="782" y="314" text-anchor="middle">renderer</text>
+                    <text class="dg-m" x="782" y="332" text-anchor="middle">последний кадр или чёрный</text>
+
+                    <line class="dg-line" x1="200" y1="320" x2="218" y2="320" marker-end="url(#a-play-m)"></line>
+                    <line class="dg-line" x1="432" y1="320" x2="450" y2="320" marker-end="url(#a-play-m)"></line>
+                    <line class="dg-line" x1="654" y1="320" x2="672" y2="320" marker-end="url(#a-play-m)"></line>
+                </svg>
+                <figcaption><b>Рис. 4.</b> Запуск и остановка. Запуск нового клипа останавливает предыдущий и открывает переход, остановка переводит слой в затухание или освобождает его сразу.</figcaption>
+            </figure>
+
+            <p>Проектор хранит живые слои в массиве <code>STATE.channels</code> по индексу канала микшера. Индексы не сдвигаются при остановке: слот становится <code>null</code>, чтобы команда с тем же <code>channelIndex</code> продолжала попадать в нужный слой. Остановленные слои с готовым кадром уходят в <code>STATE.outgoing</code> и живут до конца перехода плюс 250 мс. Слоёв в <code>outgoing</code> не больше двух, иначе быстрый триггер копил бы декодеры.</p>
+            <p>Воспроизведение всегда стартует с <code>video.muted = true</code>. Это обходит политику автовоспроизведения: приглушённый запуск браузер не блокирует. Звук включается в <code>applyAudioSettings()</code> после первого пользовательского жеста в окне проектора, а также при возврате вкладки в видимое состояние. Раз в секунду <code>retryPlayback()</code> проверяет приостановленные слои и пробует запустить их снова.</p>
+            <p>Точка выхода принудительно проверяется каждый кадр в <code>enforceOutPoint()</code>. При loop элемент перескакивает на точку входа, иначе приостанавливается. Слой при этом не удаляется, поэтому последний кадр остаётся в композиции.</p>
+
+            <h2 id="pipe-render">Рендер проектора</h2>
+            <p>Цикл <code>render(now)</code> в <code>renderer.js</code> запускается через <code>requestAnimationFrame</code>. Кадр композитится в отдельный canvas сцены, затем блитится на видимый canvas. Так фильтры и переходы считаются на ограниченном разрешении, а не на полном размере окна.</p>
+
+            <figure class="diagram">
+                <svg viewBox="0 0 900 470" role="img" aria-labelledby="dg-render-title">
+                    <title id="dg-render-title">Рендер-цикл проектора</title>
+                    <defs>
+                        <marker id="a-render" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                            <path d="M0 0 L10 5 L0 10 z" fill="#e6b25b"></path>
+                        </marker>
+                        <marker id="a-render-m" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                            <path d="M0 0 L10 5 L0 10 z" fill="#737987"></path>
+                        </marker>
+                    </defs>
+
+                    <rect class="dg-box" x="280" y="14" width="340" height="46" rx="8"></rect>
+                    <text class="dg-t" x="450" y="34" text-anchor="middle">слои video · readyState 2 и выше</text>
+                    <text class="dg-m" x="450" y="50" text-anchor="middle">isDrawable: есть декодированный кадр</text>
+
+                    <rect class="dg-box" x="280" y="88" width="340" height="46" rx="8"></rect>
+                    <text class="dg-t" x="450" y="108" text-anchor="middle">scene canvas</text>
+                    <text class="dg-m" x="450" y="124" text-anchor="middle">не больше caps.sceneWidth × quality</text>
+
+                    <rect class="dg-box" x="280" y="162" width="340" height="46" rx="8"></rect>
+                    <text class="dg-t" x="450" y="182" text-anchor="middle">геометрия и фильтры</text>
+                    <text class="dg-m" x="450" y="198" text-anchor="middle">zoom, rotate, brightness, blur, hue</text>
+
+                    <rect class="dg-box" x="280" y="236" width="340" height="46" rx="8"></rect>
+                    <text class="dg-t" x="450" y="256" text-anchor="middle">переход</text>
+                    <text class="dg-m" x="450" y="272" text-anchor="middle">outgoing и incoming, easeProgress</text>
+
+                    <rect class="dg-box-accent" x="280" y="310" width="340" height="46" rx="8"></rect>
+                    <text class="dg-t" x="450" y="330" text-anchor="middle">glitch pass</text>
+                    <text class="dg-m" x="450" y="346" text-anchor="middle">640×360, не чаще 30 раз в секунду</text>
+
+                    <rect class="dg-box-green" x="280" y="384" width="340" height="46" rx="8"></rect>
+                    <text class="dg-t" x="450" y="404" text-anchor="middle">present</text>
+                    <text class="dg-m" x="450" y="420" text-anchor="middle">блит на canvas экрана</text>
+
+                    <line class="dg-line" x1="450" y1="60" x2="450" y2="86" marker-end="url(#a-render)"></line>
+                    <line class="dg-line" x1="450" y1="134" x2="450" y2="160" marker-end="url(#a-render)"></line>
+                    <line class="dg-line" x1="450" y1="208" x2="450" y2="234" marker-end="url(#a-render)"></line>
+                    <line class="dg-line" x1="450" y1="282" x2="450" y2="308" marker-end="url(#a-render)"></line>
+                    <line class="dg-line" x1="450" y1="356" x2="450" y2="382" marker-end="url(#a-render)"></line>
+
+                    <rect class="dg-box-blue" x="650" y="300" width="230" height="46" rx="8"></rect>
+                    <text class="dg-t" x="765" y="320" text-anchor="middle">PREVIEW_FRAME</text>
+                    <text class="dg-m" x="765" y="336" text-anchor="middle">320×180 RGBA, около 8 fps</text>
+                    <line class="dg-line" x1="622" y1="326" x2="648" y2="326" marker-end="url(#a-render)"></line>
+
+                    <rect class="dg-box-blue" x="20" y="300" width="230" height="46" rx="8"></rect>
+                    <text class="dg-t" x="135" y="320" text-anchor="middle">PROJECTOR_STATS</text>
+                    <text class="dg-m" x="135" y="336" text-anchor="middle">fps, quality, layers, signal</text>
+                    <line class="dg-line" x1="278" y1="320" x2="252" y2="320" marker-end="url(#a-render)"></line>
+
+                    <rect class="dg-box" x="180" y="446" width="540" height="1" rx="0"></rect>
+                    <text class="dg-m" x="450" y="462" text-anchor="middle">Нет drawable-слоёв и перехода: чёрный кадр один раз, композитинг пропущен</text>
+                </svg>
+                <figcaption><b>Рис. 5.</b> Кадр проходит сцену, фильтры, переход и глитч. Превью и статистика ответвляются после композитинга.</figcaption>
+            </figure>
+
+            <p>Размер сцены определяется в <code>ensureScene()</code>: берётся минимум из размеров окна, лимита профиля и коэффициента качества. При активном глитче лимит жёсткий, 640 на 360, потому что проход идёт по пикселям на CPU. После каждого кадра <code>updateQuality()</code> сглаживает время композитинга и раз в 700 мс решает, снизить качество на 0.15 или поднять на 0.1. Границы заданы в <code>settings.js</code>: от 0.5 по умолчанию, порог медленного кадра 24 мс, быстрого 11 мс.</p>
+            <p>Переход не начинает отсчёт, пока у входящего слоя нет кадра. Ожидание ограничено <code>INCOMING_WAIT_MS</code> (4 секунды). Пока ожидание идёт, исходящий слой показывается полностью. По завершении прогресса <code>flushOutgoing()</code> освобождает старые элементы.</p>
+            <p>Если ни одного пригодного слоя нет и переход не активен, цикл выставляет чёрный кадр, включает оверлей ожидания и выходит. Повторных отрисовок не происходит, поэтому простой проектор почти не нагружает CPU.</p>
+        
+
+            <h2 id="pipe-bench">Бенчмарк</h2>
+            <p><code>BenchmarkModule.run()</code> измеряет те же операции, что потом выполняет приложение, и превращает замеры в профиль. Профиль хранится в localStorage под ключом <code>vj-sampler-capabilities</code> с версией 1 и живёт 12 часов. Подпись устройства включает размер экрана, DPR, число ядер и объём памяти, поэтому смена монитора запускает подготовку заново.</p>
+
+            <figure class="diagram">
+                <svg viewBox="0 0 900 430" role="img" aria-labelledby="dg-bench-title">
+                    <title id="dg-bench-title">Пайплайн бенчмарка и применения профиля</title>
+                    <defs>
+                        <marker id="a-bench" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                            <path d="M0 0 L10 5 L0 10 z" fill="#e6b25b"></path>
+                        </marker>
+                    </defs>
+
+                    <rect class="dg-box" x="8" y="20" width="166" height="54" rx="8"></rect>
+                    <text class="dg-t" x="91" y="42" text-anchor="middle">systemChecks</text>
+                    <text class="dg-m" x="91" y="60" text-anchor="middle">6 проверок среды</text>
+
+                    <rect class="dg-box" x="186" y="20" width="166" height="54" rx="8"></rect>
+                    <text class="dg-t" x="269" y="42" text-anchor="middle">benchDraw</text>
+                    <text class="dg-m" x="269" y="60" text-anchor="middle">1280×720, 24 прохода</text>
+
+                    <rect class="dg-box" x="364" y="20" width="166" height="54" rx="8"></rect>
+                    <text class="dg-t" x="447" y="42" text-anchor="middle">benchFilter</text>
+                    <text class="dg-m" x="447" y="60" text-anchor="middle">blur и цвет, 960×540</text>
+
+                    <rect class="dg-box" x="542" y="20" width="166" height="54" rx="8"></rect>
+                    <text class="dg-t" x="625" y="42" text-anchor="middle">benchGlitch ×6</text>
+                    <text class="dg-m" x="625" y="60" text-anchor="middle">буфер 640×360</text>
+
+                    <rect class="dg-box" x="720" y="20" width="166" height="54" rx="8"></rect>
+                    <text class="dg-t" x="803" y="42" text-anchor="middle">sampleFps</text>
+                    <text class="dg-m" x="803" y="60" text-anchor="middle">окно 500 мс</text>
+
+                    <line class="dg-line" x1="176" y1="47" x2="184" y2="47" marker-end="url(#a-bench)"></line>
+                    <line class="dg-line" x1="354" y1="47" x2="362" y2="47" marker-end="url(#a-bench)"></line>
+                    <line class="dg-line" x1="532" y1="47" x2="540" y2="47" marker-end="url(#a-bench)"></line>
+                    <line class="dg-line" x1="710" y1="47" x2="718" y2="47" marker-end="url(#a-bench)"></line>
+
+                    <path class="dg-line" d="M803 76 V112 H112 V146" marker-end="url(#a-bench)"></path>
+
+                    <rect class="dg-box-accent" x="8" y="148" width="208" height="58" rx="8"></rect>
+                    <text class="dg-t" x="112" y="171" text-anchor="middle">composeProfile</text>
+                    <text class="dg-m" x="112" y="189" text-anchor="middle">score 0-100, tier</text>
+
+                    <rect class="dg-box" x="236" y="148" width="208" height="58" rx="8"></rect>
+                    <text class="dg-t" x="340" y="171" text-anchor="middle">TIER_CAPS</text>
+                    <text class="dg-m" x="340" y="189" text-anchor="middle">разрешение и бюджет глитча</text>
+
+                    <rect class="dg-box" x="464" y="148" width="208" height="58" rx="8"></rect>
+                    <text class="dg-t" x="568" y="171" text-anchor="middle">caps</text>
+                    <text class="dg-m" x="568" y="189" text-anchor="middle">glitchTypes, previewInterval</text>
+
+                    <rect class="dg-box-green" x="692" y="148" width="194" height="58" rx="8"></rect>
+                    <text class="dg-t" x="789" y="171" text-anchor="middle">applyProfile</text>
+                    <text class="dg-m" x="789" y="189" text-anchor="middle">state.capabilities</text>
+
+                    <line class="dg-line" x1="218" y1="177" x2="234" y2="177" marker-end="url(#a-bench)"></line>
+                    <line class="dg-line" x1="446" y1="177" x2="462" y2="177" marker-end="url(#a-bench)"></line>
+                    <line class="dg-line" x1="674" y1="177" x2="690" y2="177" marker-end="url(#a-bench)"></line>
+
+                    <path class="dg-line" d="M789 208 V232 H340 V258" marker-end="url(#a-bench)"></path>
+                    <path class="dg-line" d="M789 208 V232 H568 V258" marker-end="url(#a-bench)"></path>
+
+                    <rect class="dg-box" x="236" y="260" width="208" height="58" rx="8"></rect>
+                    <text class="dg-t" x="340" y="283" text-anchor="middle">applyGates</text>
+                    <text class="dg-m" x="340" y="301" text-anchor="middle">меню, blur, toggle</text>
+
+                    <rect class="dg-box-blue" x="464" y="260" width="208" height="58" rx="8"></rect>
+                    <text class="dg-t" x="568" y="283" text-anchor="middle">SET_CAPABILITIES</text>
+                    <text class="dg-m" x="568" y="301" text-anchor="middle">caps в проекторе</text>
+
+                    <text class="dg-m" x="450" y="360" text-anchor="middle">score = 0.35 × fps + 0.25 × draw + 0.20 × filter + 0.20 × glitch, программный WebGL ограничивает score 30</text>
+                    <text class="dg-m" x="450" y="382" text-anchor="middle">HIGH ≥ 75, MEDIUM ≥ 45, иначе LOW. Тип глитча разрешён, если проход укладывается в 85% бюджета tier.</text>
+                    <text class="dg-a" x="450" y="410" text-anchor="middle">Результат кэшируется и подставляется при следующем запуске без повторного замера</text>
+                </svg>
+                <figcaption><b>Рис. 6.</b> Замеры превращаются в оценку, оценка в tier, tier в ограничения для пульта и проектора.</figcaption>
+            </figure>
+
+            <p>Профиль HIGH держит сцену 1920 на 1080, интервал глитча 33 мс, превью 120 мс и максимум размытия 20. MEDIUM опускается до 1600 на 900, 40 мс, 160 мс и 14. LOW использует 1280 на 720, 50 мс, 220 мс и 8. Тип глитча разрешён, если измеренный проход не превышает 85 процентов интервала своего tier.</p>
+            <p>Пустой список допустимых типов выключает глитч целиком: <code>caps.glitchEnabled = false</code>. <code>WorkspaceModule.applyGates()</code> блокирует кнопку, помечает пункты списка как slow и подрезает диапазон размытия. Проектор дополнительно проверяет тип в <code>GlitchPass.isActive()</code> и в <code>applyCapabilities()</code>, поэтому обойти ограничение через сохранённую сцену нельзя.</p>
+
+            <h2 id="pipe-midi">MIDI</h2>
+            <p>Web MIDI подключается в <code>MIDIModule.init()</code> и переподключается на <code>onstatechange</code>. Сообщения разбираются по старшему полубайту статуса: <code>0x90</code> с ненулевой скоростью это note-on, <code>0xB0</code> это control change. Note-off игнорируется намеренно, клипы останавливаются по концу, вручную или сменой пэда.</p>
+
+            <figure class="diagram">
+                <svg viewBox="0 0 900 330" role="img" aria-labelledby="dg-midi-title">
+                    <title id="dg-midi-title">Пайплайн MIDI-сообщений</title>
+                    <defs>
+                        <marker id="a-midi" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                            <path d="M0 0 L10 5 L0 10 z" fill="#e6b25b"></path>
+                        </marker>
+                    </defs>
+
+                    <text class="dg-s" x="10" y="16">НОТЫ</text>
+
+                    <rect class="dg-box" x="10" y="26" width="160" height="52" rx="8"></rect>
+                    <text class="dg-t" x="90" y="47" text-anchor="middle">MIDI input</text>
+                    <text class="dg-m" x="90" y="64" text-anchor="middle">Web MIDI API</text>
+
+                    <rect class="dg-box" x="190" y="26" width="160" height="52" rx="8"></rect>
+                    <text class="dg-t" x="270" y="47" text-anchor="middle">handleMIDIMessage</text>
+                    <text class="dg-m" x="270" y="64" text-anchor="middle">разбор статуса</text>
+
+                    <rect class="dg-box" x="370" y="26" width="160" height="52" rx="8"></rect>
+                    <text class="dg-t" x="450" y="47" text-anchor="middle">note-on · 0x90</text>
+                    <text class="dg-m" x="450" y="64" text-anchor="middle">velocity больше 0</text>
+
+                    <rect class="dg-box" x="550" y="26" width="160" height="52" rx="8"></rect>
+                    <text class="dg-t" x="630" y="47" text-anchor="middle">midiNoteLearn</text>
+                    <text class="dg-m" x="630" y="64" text-anchor="middle">режим привязки</text>
+
+                    <rect class="dg-box-green" x="730" y="26" width="160" height="52" rx="8"></rect>
+                    <text class="dg-t" x="810" y="47" text-anchor="middle">действие</text>
+                    <text class="dg-m" x="810" y="64" text-anchor="middle">setPad или playPad</text>
+
+                    <line class="dg-line" x1="170" y1="52" x2="188" y2="52" marker-end="url(#a-midi)"></line>
+                    <line class="dg-line" x1="350" y1="52" x2="368" y2="52" marker-end="url(#a-midi)"></line>
+                    <line class="dg-line" x1="530" y1="52" x2="548" y2="52" marker-end="url(#a-midi)"></line>
+                    <line class="dg-line" x1="710" y1="52" x2="728" y2="52" marker-end="url(#a-midi)"></line>
+
+                    <path class="dg-line" d="M270 78 V132 H450 V150" marker-end="url(#a-midi)"></path>
+
+                    <text class="dg-s" x="370" y="126">CC</text>
+
+                    <rect class="dg-box" x="370" y="152" width="160" height="52" rx="8"></rect>
+                    <text class="dg-t" x="450" y="173" text-anchor="middle">control change · 0xB0</text>
+                    <text class="dg-m" x="450" y="190" text-anchor="middle">номер и значение 0-127</text>
+
+                    <rect class="dg-box" x="550" y="152" width="160" height="52" rx="8"></rect>
+                    <text class="dg-t" x="630" y="173" text-anchor="middle">midiLearnMode</text>
+                    <text class="dg-m" x="630" y="190" text-anchor="middle">выбран параметр</text>
+
+                    <rect class="dg-box" x="370" y="240" width="200" height="52" rx="8"></rect>
+                    <text class="dg-t" x="470" y="261" text-anchor="middle">mapping[cc] = param</text>
+                    <text class="dg-m" x="470" y="278" text-anchor="middle">привязка сохранена</text>
+
+                    <rect class="dg-box-green" x="610" y="240" width="280" height="52" rx="8"></rect>
+                    <text class="dg-t" x="750" y="261" text-anchor="middle">applyMIDIToParam</text>
+                    <text class="dg-m" x="750" y="278" text-anchor="middle">slider input или порог глитча 0.5</text>
+
+                    <line class="dg-line" x1="530" y1="178" x2="548" y2="178" marker-end="url(#a-midi)"></line>
+                    <path class="dg-line" d="M630 204 V222 H470 V238" marker-end="url(#a-midi)"></path>
+                    <path class="dg-line" d="M670 204 V222 H750 V238" marker-end="url(#a-midi)"></path>
+                </svg>
+                <figcaption><b>Рис. 7.</b> Ноты запускают пэды, CC управляют эффектами. Обе ветки учитывают режим обучения.</figcaption>
+            </figure>
+
+            <p>Привязка ноты проверяет уникальность: если нота уже назначена другому пэду, старая привязка снимается. CC-привязки лежат в <code>state.midiMappings</code> как объект <code>{ номерCC: имяПараметра }</code> и сохраняются в проекте. Для параметров эффектов значение CC нормализуется в диапазон слайдера, для глитча используется порог 0.5, иначе каждое движение ручки переключало бы эффект.</p>
+
+            <h2 id="state">Состояние</h2>
+            <p><code>StateModule.state</code> это единственный источник правды для пульта. Модули не держат собственных копий настроек, кроме производственных кэшей вроде массива DOM-элементов пэдов.</p>
+<pre><code>state = {
+  pads: Pad[64],
+  channels: [],           // зарезервировано, микшер хранит каналы у себя
+  selectedPad: null,
+  masterEffects: { brightness, contrast, saturation, hue,
+                   blur, grayscale, zoom, rotate, glitch },
+  transition: { type, duration, easing },
+  midiLearnMode: false,
+  midiLearnParam: null,
+  midiNoteLearn: false,
+  midiMappings: { [cc]: param },
+  bpm: 120,
+  projectName: 'Untitled Project',
+  videoLibrary: [],
+  capabilities: null
+}</code></pre>
+            <p>Изменения проходят через методы: <code>setPad()</code>, <code>selectPad()</code>, <code>setMasterEffect()</code>, <code>setGlitchType()</code> и остальные. <code>setPad()</code> и <code>clearPad()</code> отправляют <code>pad:updated</code>, <code>selectPad()</code> отправляет <code>pad:selected</code>. Это позволяет UI обновляться без ручного вызова из каждого обработчика.</p>
+            <p><code>getMasterEffects()</code> возвращает глубокую копию. Иначе отправленный в канал объект делил бы вложенный <code>glitch</code> с живым состоянием, и получатель мог бы менять настройки пульта.</p>
+
+            <h2 id="pad-model">Модель пэда</h2>
+            
+            <div class="table-wrap"><table>
+                <tr><th>Поле</th><th>Тип</th><th>Смысл</th></tr>
+                <tr><td>index</td><td>number</td><td>Номер пэда 0-63, не меняется.</td></tr>
+                <tr><td>state</td><td>string</td><td><code>empty</code>, <code>loaded</code>, <code>playing</code>, <code>looping</code>.</td></tr>
+                <tr><td>videoFile</td><td>File | null</td><td>Исходный файл, в проект не сохраняется.</td></tr>
+                <tr><td>videoUrl</td><td>string | null</td><td>Blob-URL, живёт по счётчику ссылок.</td></tr>
+                <tr><td>fileName</td><td>string</td><td>Имя файла для UI.</td></tr>
+                <tr><td>duration</td><td>number</td><td>Длительность в миллисекундах.</td></tr>
+                <tr><td>inPoint / outPoint</td><td>number</td><td>Границы фрагмента в миллисекундах. Ноль в outPoint означает конец клипа.</td></tr>
+                <tr><td>loop</td><td>boolean</td><td>Зацикливание внутри границ.</td></tr>
+                <tr><td>speed</td><td>number</td><td>Скорость, по умолчанию 1.</td></tr>
+                <tr><td>opacity</td><td>number</td><td>0-100, дублируется в канал микшера.</td></tr>
+                <tr><td>volume</td><td>number</td><td>0-100, до применения mute и solo.</td></tr>
+                <tr><td>colorGroup</td><td>number</td><td>0-4, индекс в <code>CONFIG.PAD_COLORS</code>.</td></tr>
+                <tr><td>midiNote</td><td>number | null</td><td>Нота 0-127, уникальна среди пэдов.</td></tr>
+                <tr><td>thumbnail</td><td>string | null</td><td>JPEG data URL 160 на 90.</td></tr>
+            </table></div>
+
+            <p>Канал микшера это отдельная структура: <code>{ padIndex, opacity, volume, muted, solo, blendMode }</code>. Индекс канала присваивается монотонно, свободные слоты переиспользуются. Проектор адресует слои именно этим индексом, поэтому удаление канала не сдвигает соседние.</p>
+
+            <h2 id="project-file">Файл .vjproj</h2>
+            <p>Экспорт это JSON без видео. Формат стабилен в пределах версии 2.0, при импорте недостающие поля заполняются значениями по умолчанию.</p>
+<pre><code>{
+  "version": "2.0",
+  "name": "Untitled Project",
+  "created": "2026-01-01T00:00:00.000Z",
+  "bpm": 120,
+  "pads": [
+    { "index": 0, "inPoint": 0, "outPoint": 0, "loop": false,
+      "speed": 1, "opacity": 100, "volume": 100,
+      "colorGroup": 0, "midiNote": null }
+  ],
+  "masterEffects": { "brightness": 0, "...": "..." , "glitch": { } },
+  "transition": { "type": "crossfade", "duration": 500, "easing": "ease-out" },
+  "midiMappings": { "74": "brightness" }
+}</code></pre>
+            <p><code>StorageModule.buildProject()</code> собирает снимок из состояния, <code>applyProject()</code> применяет его обратно. Видео и библиотека в файл не попадают, поэтому после импорта на пэдах остаются настройки без клипов. Ключи localStorage: <code>vj-sampler-project</code> для основной сессии и <code>vj-sampler-scenes</code> для списка сцен.</p>
+
+            <h2 id="profile">Профиль устройства</h2>
+            <p>Профиль формируется в <code>composeProfile()</code> и содержит замеры, проверки среды и ограничения. Его использует пульт для блокировок интерфейса и проектор для бюджета рендера.</p>
+<pre><code>{
+  "version": 1,
+  "ranAt": 1767225600000,
+  "score": 82,
+  "tier": "high",
+  "device": { "signature": "...", "cores": 8, "memory": 8,
+              "dpr": 2, "screen": "2560x1440",
+              "gpu": "...", "software": false },
+  "checks": [ { "id": "sync", "label": "BroadcastChannel", "ok": true } ],
+  "metrics": {
+    "drawMs": 2.4, "filterMs": 5.1, "fps": 60,
+    "glitch": { "shift": 3.2, "rgb": 4.1, "noise": 2.8,
+                "scanline": 1.9, "wave": 3.6, "pixelate": 2.2 }
+  },
+  "caps": {
+    "sceneWidth": 1920, "sceneHeight": 1080, "minQuality": 0.5,
+    "glitchInterval": 33, "previewInterval": 120, "maxBlur": 20,
+    "tier": "high", "glitchEnabled": true,
+    "glitchTypes": ["shift", "rgb", "noise", "scanline", "wave", "pixelate"]
+  }
+}</code></pre>
+            <p>Оценка складывается из четырёх компонентов: fps даёт 35 процентов, композитинг 25, фильтры 20, худший глитч 20. Если определён программный WebGL (SwiftShader, llvmpipe), оценка ограничивается 30. Проверки среды не влияют на оценку, но показываются в окне подготовки как список Ready или Missing.</p>
+
+            <h2 id="events">События EventBus</h2>
+            <p><code>EventBus</code> работает внутри одного окна. Для связи окон используется только канал. <code>on()</code> возвращает функцию отписки.</p>
+            <div class="table-wrap"><table>
+                    <tr><th>Событие</th><th>Полезная нагрузка</th><th>Кто отправляет</th><th>Кто слушает</th></tr>
+                    <tr><td>pad:updated</td><td><code>{ index, pad }</code></td><td>state.js</td><td>pads.js, ui.js</td></tr>
+                    <tr><td>pad:selected</td><td><code>{ index }</code></td><td>state.js</td><td>pads.js, ui.js</td></tr>
+                    <tr><td>state:restored</td><td>нет</td><td>storage.js</td><td>ui.js, workspace.js</td></tr>
+                    <tr><td>scenes:changed</td><td>нет</td><td>storage.js</td><td>ui.js</td></tr>
+                    <tr><td>notify</td><td><code>{ message }</code></td><td>storage, effects, midi, bridge, workspace</td><td>ui.js, тосты</td></tr>
+                    <tr><td>workspace:open</td><td>нет</td><td>benchmark.js, monitor.js</td><td>workspace.js</td></tr>
+                    <tr><td>benchmark:start</td><td>нет</td><td>benchmark.js</td><td>workspace.js</td></tr>
+                    <tr><td>benchmark:progress</td><td><code>{ progress, message }</code></td><td>benchmark.js</td><td>workspace.js</td></tr>
+                    <tr><td>benchmark:done</td><td>профиль</td><td>benchmark.js</td><td>workspace.js</td></tr>
+                    <tr><td>benchmark:error</td><td>Error</td><td>benchmark.js</td><td>workspace.js</td></tr>
+                    <tr><td>capabilities:changed</td><td>профиль</td><td>benchmark.js</td><td>monitor.js, workspace.js</td></tr>
+                </table></div>
+
+            <p>События <code>notify</code> не несут уровня важности, все сообщения показываются тостом. Ошибки загрузки клипов проходят через консоль и статусные сообщения модулей, а не через шину.</p>
+
+            <h2 id="api-core">Справочник API: core</h2>
+            <p>Модули ядра не работают с DOM и не отправляют сообщений. Это константы, состояние, хранилище и шина событий. Подключение любое: <code>import { StateModule } from './core/state.js'</code>.</p>
+
+            <div class="api-module">
+                <header><h3>config.js</h3><span class="api-path">js/core/config.js</span></header>
+                <p>Единый источник констант и дефолтов. Значения используют и пульт, и проектор, поэтому стартовое состояние окон совпадает.</p>
+                
+            <div class="table-wrap"><table>
+                    <tr><th>Экспорт</th><th>Параметры</th><th>Возвращает</th><th>Описание</th></tr>
+                    <tr><td>CONFIG</td><td>-</td><td>object</td><td>PAD_COUNT 64, сетка 8×8, цвета пэдов, состояния, типы глитча, EFFECT_IDS, KEYBOARD_MAP.</td></tr>
+                    <tr><td>DEFAULT_MASTER_EFFECTS</td><td>-</td><td>object</td><td>Нулевые цвет и фильтры, zoom 100, вложенный объект glitch с параметрами.</td></tr>
+                    <tr><td>GLITCH_TYPE_LIST</td><td>-</td><td>string[]</td><td>Шесть типов без none, одинаковый порядок в UI и бенчмарке.</td></tr>
+                    <tr><td>DEFAULT_TRANSITION</td><td>-</td><td>object</td><td>crossfade, 500 мс, ease-out.</td></tr>
+                    <tr><td>clone(value)</td><td>value</td><td>any</td><td>Глубокая копия через JSON, подходит для дефолтов и снимков.</td></tr>
+                </table></div>
+
+</div>
+<div class="api-module">
+                <header><h3>protocol.js</h3><span class="api-path">js/core/protocol.js</span></header>
+                <p>Константы канала. Строки типов не пишутся руками ни в одном модуле.</p>
+                
+            <div class="table-wrap"><table>
+                    <tr><th>Экспорт</th><th>Параметры</th><th>Возвращает</th><th>Описание</th></tr>
+                    <tr><td>CHANNEL_NAME</td><td>-</td><td>string</td><td>Значение <code>vj-sync</code>, общее для двух окон.</td></tr>
+                    <tr><td>MSG</td><td>-</td><td>object</td><td>Замороженный набор из 12 типов сообщений, см. таблицу протокола.</td></tr>
+                </table></div>
+
+</div>
+<div class="api-module">
+                <header><h3>utils.js</h3><span class="api-path">js/core/utils.js</span></header>
+                <p>Мелкие чистые функции без состояния.</p>
+                
+            <div class="table-wrap"><table>
+                    <tr><th>Экспорт</th><th>Параметры</th><th>Возвращает</th><th>Описание</th></tr>
+                    <tr><td>formatTime(ms)</td><td>number</td><td>string</td><td>Время в формате MM:SS, отрицательные значения дают 00:00.</td></tr>
+                    <tr><td>clamp(value, min, max)</td><td>number, number, number</td><td>number</td><td>Ограничение значения диапазоном.</td></tr>
+                    <tr><td>midiNoteName(note)</td><td>number</td><td>string</td><td>Имя ноты, например 60 даёт C4. Некорректный номер даёт пустую строку.</td></tr>
+                    <tr><td>throttle(fn, wait)</td><td>function, number</td><td>function</td><td>Ограничитель частоты с ведущим вызовом и хвостом.</td></tr>
+                </table></div>
+
+</div>
+<div class="api-module">
+                <header><h3>event-bus.js</h3><span class="api-path">js/core/event-bus.js</span></header>
+                <p>Простая шина публикации и подписки в пределах окна.</p>
+                
+            <div class="table-wrap"><table>
+                    <tr><th>Метод</th><th>Параметры</th><th>Возвращает</th><th>Описание</th></tr>
+                    <tr><td>EventBus.on(event, cb)</td><td>string, function</td><td>function</td><td>Подписка. Возвращённая функция снимает обработчик.</td></tr>
+                    <tr><td>EventBus.off(event, cb)</td><td>string, function</td><td>-</td><td>Снять конкретный обработчик.</td></tr>
+                    <tr><td>EventBus.emit(event, data)</td><td>string, any</td><td>-</td><td>Вызвать копию списка слушателей, отписка внутри обработчика безопасна.</td></tr>
+                </table></div>
+
+</div>
+<div class="api-module">
+                <header><h3>state.js</h3><span class="api-path">js/core/state.js</span></header>
+                <p>Центральное состояние пульта и мутаторы. Все изменения проходят здесь, чтобы события и подписчики не расходились с данными.</p>
+                
+            <div class="table-wrap"><table>
+                    <tr><th>Метод</th><th>Параметры</th><th>Возвращает</th><th>Описание</th></tr>
+                    <tr><td>state</td><td>-</td><td>object</td><td>Живой объект состояния, см. раздел «Состояние».</td></tr>
+                    <tr><td>getPad(index)</td><td>number</td><td>Pad</td><td>Ссылка на объект пэда.</td></tr>
+                    <tr><td>setPad(index, data)</td><td>number, object</td><td>-</td><td>Слияние полей и событие pad:updated.</td></tr>
+                    <tr><td>clearPad(index)</td><td>number</td><td>string | null</td><td>Сброс пэда. Возвращает прежний URL, чтобы вызывающий снял ссылку.</td></tr>
+                    <tr><td>selectPad(index)</td><td>number</td><td>-</td><td>Выделение и событие pad:selected.</td></tr>
+                    <tr><td>setMasterEffect(effect, value)</td><td>string, number</td><td>-</td><td>Значение эффекта. Для glitch ожидает объект и сливает его.</td></tr>
+                    <tr><td>toggleGlitch()</td><td>-</td><td>boolean</td><td>Переключает enabled и возвращает новое значение.</td></tr>
+                    <tr><td>setGlitchEnabled(enabled)</td><td>boolean</td><td>-</td><td>Прямая установка флага.</td></tr>
+                    <tr><td>setGlitchType(type)</td><td>string</td><td>-</td><td>Смена типа, включая none.</td></tr>
+                    <tr><td>setGlitchParam(param, value)</td><td>string, number</td><td>-</td><td>Один параметр глитча: intensity, speed, rgbOffset и другие.</td></tr>
+                    <tr><td>getMasterEffects()</td><td>-</td><td>object</td><td>Глубокая копия для передачи в канал.</td></tr>
+                    <tr><td>restoreMasterEffects(saved)</td><td>object</td><td>-</td><td>Слияние с дефолтами, вложенный glitch не теряется.</td></tr>
+                </table></div>
+
+</div>
+<div class="api-module">
+                <header><h3>storage.js</h3><span class="api-path">js/core/storage.js</span></header>
+                <p>Сохранение сессии, импорт и экспорт, сцены. Медиа не сериализуются.</p>
+                
+            <div class="table-wrap"><table>
+                    <tr><th>Метод</th><th>Параметры</th><th>Возвращает</th><th>Описание</th></tr>
+                    <tr><td>buildProject()</td><td>-</td><td>object</td><td>Снимок версии 2.0: имя, BPM, пэды, эффекты, переход, привязки.</td></tr>
+                    <tr><td>applyProject(project)</td><td>object</td><td>-</td><td>Применение снимка и событие state:restored.</td></tr>
+                    <tr><td>saveProject()</td><td>-</td><td>boolean</td><td>Запись в localStorage, тост об успехе или ошибке.</td></tr>
+                    <tr><td>loadProject()</td><td>-</td><td>boolean</td><td>Чтение сохранённой сессии.</td></tr>
+                    <tr><td>exportProject()</td><td>-</td><td>-</td><td>Скачивание файла .vjproj через Blob.</td></tr>
+                    <tr><td>importProject(file)</td><td>File</td><td>Promise</td><td>Чтение и разбор файла, отклоняется при некорректном JSON.</td></tr>
+                    <tr><td>listScenes()</td><td>-</td><td>Scene[]</td><td>Список сцен из localStorage.</td></tr>
+                    <tr><td>persistScenes(scenes)</td><td>Scene[]</td><td>-</td><td>Запись списка и событие scenes:changed.</td></tr>
+                    <tr><td>saveScene(name)</td><td>string</td><td>-</td><td>Снимок текущего проекта в сцену.</td></tr>
+                    <tr><td>applyScene(id)</td><td>string</td><td>-</td><td>Применение сцены по идентификатору.</td></tr>
+                    <tr><td>removeScene(id)</td><td>string</td><td>-</td><td>Удаление сцены.</td></tr>
+                </table></div>
+
+</div>
+<h2 id="api-media">Справочник API: media</h2>
+            <p>Загрузка клипов и пиксельные эффекты. <code>video.js</code> обслуживает только пульт, <code>glitch.js</code> используется проектором и бенчмарком.</p>
+
+            <div class="api-module">
+                <header><h3>VideoModule</h3><span class="api-path">js/media/video.js</span></header>
+                <p>Читает метаданные, делает превью и ведёт счётчик blob-URL. Декодирования для воспроизведения здесь нет.</p>
+                
+            <div class="table-wrap"><table>
+                    <tr><th>Метод</th><th>Параметры</th><th>Возвращает</th><th>Описание</th></tr>
+                    <tr><td>loadVideo(file)</td><td>File</td><td>Promise&lt;Clip&gt;</td><td>Clip: file, url, fileName, duration в мс, width, height, thumbnail. Тайм-аут 10 с на метаданные.</td></tr>
+                    <tr><td>retain(url)</td><td>string</td><td>-</td><td>Увеличивает счётчик ссылок. Для не-blob URL ничего не делает.</td></tr>
+                    <tr><td>release(url)</td><td>string</td><td>-</td><td>Уменьшает счётчик, при нуле вызывает revokeObjectURL.</td></tr>
+                    <tr><td>releaseAll()</td><td>-</td><td>-</td><td>Отзывает все адреса, вызывается на beforeunload.</td></tr>
+                </table></div>
+
+</div>
+<div class="api-module">
+                <header><h3>applyGlitch</h3><span class="api-path">js/media/glitch.js</span></header>
+                <p>Пиксельная обработка ImageData. Внутренние функции не экспортируются, тип выбирается по <code>glitch.type</code>. Буфер для копий переиспользуется между кадрами.</p>
+                
+            <div class="table-wrap"><table>
+                    <tr><th>Экспорт</th><th>Параметры</th><th>Возвращает</th><th>Описание</th></tr>
+                    <tr><td>applyGlitch(imageData, glitch, time)</td><td>ImageData, object, number</td><td>ImageData</td><td>Мутирует и возвращает буфер. При выключенном глитче возвращает вход без изменений.</td></tr>
+                </table></div>
+
+                <p>Поддерживаемые типы: <code>shift</code>, <code>rgb</code>, <code>noise</code>, <code>scanline</code>, <code>wave</code>, <code>pixelate</code>. Параметры берутся из <code>glitch.intensity</code>, <code>speed</code>, <code>rgbOffset</code>, <code>noiseAmount</code>, <code>waveAmount</code>, <code>pixelSize</code>.</p>
+            </div>
+
+            <h2 id="api-live">Справочник API: live</h2>
+            <p>Перформанс-слой: пэды, каналы микшера, эффекты и MIDI. Модули держат ссылки на DOM только к своим элементам.</p>
+
+            <div class="api-module">
+                <header><h3>PadModule</h3><span class="api-path">js/live/pads.js</span></header>
+                <p>Сетка пэдов, drag and drop, запуск, прогресс и точки входа и выхода. Поля <code>playingPad</code> и <code>padEls</code> доступны для чтения.</p>
+                
+            <div class="table-wrap"><table>
+                    <tr><th>Метод</th><th>Параметры</th><th>Возвращает</th><th>Описание</th></tr>
+                    <tr><td>init()</td><td>-</td><td>-</td><td>Строит 64 элемента и навешивает обработчики.</td></tr>
+                    <tr><td>assignVideoToPad(padIndex, videoData)</td><td>number, Clip</td><td>-</td><td>Назначает клип, обновляет счётчики URL и состояние пэда.</td></tr>
+                    <tr><td>updatePadSettings(index, patch)</td><td>number, object</td><td>-</td><td>Применяет правки редактора, синхронизирует микшер и проектор.</td></tr>
+                    <tr><td>applyPadSettings(index)</td><td>number</td><td>-</td><td>Отправляет speed, loop, inPoint, outPoint в канал слоя.</td></tr>
+                    <tr><td>getPositionMs(index)</td><td>number</td><td>number</td><td>Позиция по времени, скорости и loop, без второго видеоэлемента.</td></tr>
+                    <tr><td>markInPoint(index)</td><td>number</td><td>number | null</td><td>Ставит вход по текущей позиции, null для пустого пэда.</td></tr>
+                    <tr><td>markOutPoint(index)</td><td>number</td><td>number | null</td><td>Ставит выход, минимум на 1 мс позже входа.</td></tr>
+                    <tr><td>playPad(index)</td><td>number</td><td>-</td><td>Останавливает другие пэды, создаёт канал и отправляет PLAY_VIDEO.</td></tr>
+                    <tr><td>stopPad(index)</td><td>number</td><td>-</td><td>Возвращает пэд в loaded, удаляет канал и шлёт STOP_VIDEO.</td></tr>
+                    <tr><td>startProgress() / stopProgress()</td><td>-</td><td>-</td><td>Тикер прогресса с обновлением около 10 раз в секунду.</td></tr>
+                    <tr><td>refreshAll()</td><td>-</td><td>-</td><td>Перерисовка всех пэдов из состояния.</td></tr>
+                </table></div>
+
+</div>
+<div class="api-module">
+                <header><h3>MixerModule</h3><span class="api-path">js/live/mixer.js</span></header>
+                <p>Каналы создаются по требованию. Каждый канал связан с пэдом и адресуется индексом, который знает проектор.</p>
+                
+            <div class="table-wrap"><table>
+                    <tr><th>Метод</th><th>Параметры</th><th>Возвращает</th><th>Описание</th></tr>
+                    <tr><td>init()</td><td>-</td><td>-</td><td>Показывает пустой список каналов и счётчик.</td></tr>
+                    <tr><td>findChannelByPad(padIndex)</td><td>number</td><td>number</td><td>Индекс канала или -1.</td></tr>
+                    <tr><td>getOrCreateChannel(padIndex)</td><td>number</td><td>number</td><td>Находит или занимает свободный слот, строит элемент канала.</td></tr>
+                    <tr><td>toggleMute(channelIndex)</td><td>number</td><td>-</td><td>Переключает mute и пересчитывает громкость.</td></tr>
+                    <tr><td>toggleSolo(channelIndex)</td><td>number</td><td>-</td><td>Переключает solo, остальные каналы пересчитываются.</td></tr>
+                    <tr><td>effectiveVolume(channelIndex)</td><td>number</td><td>number</td><td>0 при mute или при чужом solo, иначе volume канала.</td></tr>
+                    <tr><td>applyVolume(channelIndex)</td><td>number</td><td>-</td><td>Отправляет итоговую громкость в слой проектора.</td></tr>
+                    <tr><td>updateOpacityFromPad(padIndex, value)</td><td>number, number</td><td>-</td><td>Правка прозрачности из редактора пэда.</td></tr>
+                    <tr><td>updateVolumeFromPad(padIndex, value)</td><td>number, number</td><td>-</td><td>Правка громкости с учётом mute и solo.</td></tr>
+                    <tr><td>removeChannelByPad(padIndex)</td><td>number</td><td>-</td><td>Освобождает слот, не сдвигая соседние индексы.</td></tr>
+                    <tr><td>clearAll()</td><td>-</td><td>-</td><td>Сбрасывает все каналы и DOM.</td></tr>
+                </table></div>
+
+</div>
+<div class="api-module">
+                <header><h3>EffectsModule</h3><span class="api-path">js/live/effects.js</span></header>
+                <p>Связывает ползунки эффектов с состоянием и каналом. Дополнительно применяет ограничения профиля устройства.</p>
+                
+            <div class="table-wrap"><table>
+                    <tr><th>Метод</th><th>Параметры</th><th>Возвращает</th><th>Описание</th></tr>
+                    <tr><td>init()</td><td>-</td><td>-</td><td>Подключает ползунки цвета и глитча.</td></tr>
+                    <tr><td>toggleGlitch()</td><td>-</td><td>boolean</td><td>Переключает с учётом caps, при запрете показывает тост.</td></tr>
+                    <tr><td>allowedGlitchTypes()</td><td>-</td><td>string[] | null</td><td>Разрешённые типы или null, если профиль не измерен.</td></tr>
+                    <tr><td>glitchSupported()</td><td>-</td><td>boolean</td><td>Разрешён ли глитч в принципе.</td></tr>
+                    <tr><td>setGlitchEnabled(enabled)</td><td>boolean</td><td>-</td><td>Включает эффект, при type none подставляет допустимый тип.</td></tr>
+                    <tr><td>setGlitchType(type)</td><td>string</td><td>-</td><td>Смена типа с проверкой caps и видимости параметров.</td></tr>
+                    <tr><td>setGlitchParam(param, value)</td><td>string, number</td><td>-</td><td>Параметр и немедленная отправка в проектор.</td></tr>
+                    <tr><td>syncGlitchToggleButton()</td><td>-</td><td>-</td><td>Подписи, aria и активное состояние кнопки.</td></tr>
+                    <tr><td>updateGlitchParamVisibility(type)</td><td>string</td><td>-</td><td>Показывает только параметры выбранного типа.</td></tr>
+                    <tr><td>formatEffectValue(effect, value)</td><td>string, number</td><td>string</td><td>Единицы для подписи: градусы, px, %, кратность.</td></tr>
+                    <tr><td>syncFromState()</td><td>-</td><td>-</td><td>Полная синхронизация контролов после загрузки проекта.</td></tr>
+                </table></div>
+
+</div>
+<div class="api-module">
+                <header><h3>MIDIModule</h3><span class="api-path">js/live/midi.js</span></header>
+                <p>Доступ к Web MIDI, разбор сообщений, режимы обучения и применение CC.</p>
+                
+            <div class="table-wrap"><table>
+                    <tr><th>Метод</th><th>Параметры</th><th>Возвращает</th><th>Описание</th></tr>
+                    <tr><td>init()</td><td>-</td><td>Promise</td><td>Запрос доступа, подписка на смену устройств.</td></tr>
+                    <tr><td>wireInputs()</td><td>-</td><td>-</td><td>Назначает onmidimessage каждому входу.</td></tr>
+                    <tr><td>handleMIDIMessage(event)</td><td>MIDIMessageEvent</td><td>-</td><td>Разбор статуса, ветки нот и CC.</td></tr>
+                    <tr><td>handleNoteOn(note)</td><td>number</td><td>-</td><td>Обучение ноты или поиск пэда и запуск.</td></tr>
+                    <tr><td>handleCC(cc, value)</td><td>number, number</td><td>-</td><td>Обучение CC или применение сохранённой привязки.</td></tr>
+                    <tr><td>applyMIDIToParam(param, normalized)</td><td>string, number</td><td>-</td><td>Двигает слайдер через событие input либо переключает глитч по порогу.</td></tr>
+                    <tr><td>updateStatus(connected)</td><td>boolean</td><td>-</td><td>Подсветка индикатора MIDI.</td></tr>
+                </table></div>
+
+</div>
+<h2 id="api-ui">Справочник API: ui</h2>
+            <p>Интерфейс пульта. UIModule отвечает за вкладки, клавиши, команды и диалоги, MonitorModule за полосу метрик, BenchmarkModule за замеры, WorkspaceModule за окно подготовки и блокировки.</p>
+
+            <div class="api-module">
+                <header><h3>UIModule</h3><span class="api-path">js/ui/ui.js</span></header>
+                <p>Крупный модуль интерфейса. Публичные методы вызывают друг друга и обработчики DOM, состояние меняется только через сервисные модули.</p>
+                
+            <div class="table-wrap"><table>
+                    <tr><th>Метод</th><th>Параметры</th><th>Возвращает</th><th>Описание</th></tr>
+                    <tr><td>init()</td><td>-</td><td>-</td><td>Подключает вкладки, клавиши, меню, библиотеку, сцены, консоль.</td></tr>
+                    <tr><td>showDialog(options)</td><td>object</td><td>Promise</td><td>Модальное окно с заголовком, текстом и кнопками.</td></tr>
+                    <tr><td>confirm(options)</td><td>object</td><td>Promise&lt;boolean&gt;</td><td>Подтверждение действия.</td></tr>
+                    <tr><td>prompt(options)</td><td>object</td><td>Promise&lt;string | null&gt;</td><td>Ввод строки, например имени сцены.</td></tr>
+                    <tr><td>toast(message, tone)</td><td>string, string</td><td>-</td><td>Всплывающее уведомление, tone: info, success, warn, error.</td></tr>
+                    <tr><td>executeCommand(cmd)</td><td>string</td><td>-</td><td>Разбор строки консоли и вывод результата.</td></tr>
+                    <tr><td>stopAll()</td><td>-</td><td>-</td><td>Останавливает все пэды и очищает каналы.</td></tr>
+                    <tr><td>clearPad(index, silent)</td><td>number, boolean</td><td>-</td><td>Очистка пэда с освобождением URL.</td></tr>
+                    <tr><td>clearAllPads()</td><td>-</td><td>-</td><td>Полный сброс сетки и микшера.</td></tr>
+                    <tr><td>copyPad() / pastePad()</td><td>-</td><td>-</td><td>Копирование настроек пэда через внутренний буфер.</td></tr>
+                    <tr><td>setInPoint() / setOutPoint()</td><td>-</td><td>-</td><td>Обёртки над markInPoint и markOutPoint для выделенного пэда.</td></tr>
+                    <tr><td>selectNextPad()</td><td>-</td><td>-</td><td>Переход выделения на следующий пэд.</td></tr>
+                    <tr><td>toggleMIDILearn()</td><td>-</td><td>-</td><td>Отменяет начатое обучение CC или подсказывает выбрать параметр.</td></tr>
+                    <tr><td>syncPadEditor(index)</td><td>number</td><td>-</td><td>Заполняет поля редактора, не трогая поле в фокусе.</td></tr>
+                    <tr><td>syncTransitionInputs()</td><td>-</td><td>-</td><td>Возвращает контролы перехода к значениям состояния.</td></tr>
+                    <tr><td>renderScenes()</td><td>-</td><td>-</td><td>Перерисовка списка сцен.</td></tr>
+                </table></div>
+
+</div>
+<div class="api-module">
+                <header><h3>MonitorModule</h3><span class="api-path">js/ui/monitor.js</span></header>
+                <p>Полоса метрик в шапке. Обновления только текстовые, чтобы не вызывать перекомпоновку на каждом кадре.</p>
+                
+            <div class="table-wrap"><table>
+                    <tr><th>Метод</th><th>Параметры</th><th>Возвращает</th><th>Описание</th></tr>
+                    <tr><td>init()</td><td>-</td><td>-</td><td>Кэширует элементы, запускает локальный fps и таймер 1 с.</td></tr>
+                    <tr><td>onProjectorStats(stats)</td><td>object</td><td>-</td><td>Принимает PROJECTOR_STATS, помечает связь живой.</td></tr>
+                    <tr><td>refresh()</td><td>-</td><td>-</td><td>Проверяет устаревание 3 с и перерисовывает чипы.</td></tr>
+                    <tr><td>render()</td><td>-</td><td>-</td><td>Текст чипов, классы состояния, fallback на uiFps.</td></tr>
+                    <tr><td>renderProfile(profile)</td><td>object</td><td>-</td><td>Подпись вида HQ 82 в чипе Profile.</td></tr>
+                </table></div>
+
+</div>
+<div class="api-module">
+                <header><h3>BenchmarkModule</h3><span class="api-path">js/ui/benchmark.js</span></header>
+                <p>Замеры устройства и профиль. Также экспортирует <code>GLITCH_LABELS</code> для подписей в окне подготовки.</p>
+                
+            <div class="table-wrap"><table>
+                    <tr><th>Метод</th><th>Параметры</th><th>Возвращает</th><th>Описание</th></tr>
+                    <tr><td>init()</td><td>-</td><td>Promise</td><td>Берёт кэш или запускает подготовку через 700 мс. Внутри iframe не работает.</td></tr>
+                    <tr><td>run()</td><td>-</td><td>Promise&lt;Profile | null&gt;</td><td>Полный цикл замеров, события benchmark:start, progress, done, error.</td></tr>
+                    <tr><td>applyProfile(profile, options)</td><td>object, {persist}</td><td>-</td><td>Пишет state.capabilities, кэш, шлёт caps в проектор, событие capabilities:changed.</td></tr>
+                    <tr><td>loadStored()</td><td>-</td><td>Profile | null</td><td>Читает кэш, проверяя версию формата.</td></tr>
+                    <tr><td>deviceSignature()</td><td>-</td><td>string</td><td>Экран, DPR, ядра, память через вертикальную черту.</td></tr>
+                    <tr><td>detectGpu()</td><td>-</td><td>object</td><td>renderer, webgl, software. Контекст освобождается.</td></tr>
+                    <tr><td>systemChecks()</td><td>-</td><td>Check[]</td><td>Шесть проверок среды с полями id, label, detail, ok.</td></tr>
+                    <tr><td>benchDraw()</td><td>-</td><td>number</td><td>Среднее время отрисовки 1280×720 в миллисекундах.</td></tr>
+                    <tr><td>benchFilter()</td><td>-</td><td>number</td><td>Отрисовка с blur и цветокоррекцией.</td></tr>
+                    <tr><td>benchGlitch(type)</td><td>string</td><td>number</td><td>Среднее время одного прохода applyGlitch на 640×360.</td></tr>
+                    <tr><td>sampleFps(duration)</td><td>number</td><td>Promise&lt;number&gt;</td><td>Замер кадров, по умолчанию 500 мс, страховочный таймер.</td></tr>
+                    <tr><td>composeProfile(checks, metrics)</td><td>array, object</td><td>Profile</td><td>Оценка, tier, caps и список разрешённых типов глитча.</td></tr>
+                </table></div>
+
+</div>
+<div class="api-module">
+                <header><h3>WorkspaceModule</h3><span class="api-path">js/ui/workspace.js</span></header>
+                <p>Окно подготовки, прогресс и применение ограничений к элементам управления.</p>
+                
+            <div class="table-wrap"><table>
+                    <tr><th>Метод</th><th>Параметры</th><th>Возвращает</th><th>Описание</th></tr>
+                    <tr><td>init()</td><td>-</td><td>-</td><td>Кэширует DOM и подписывается на события бенчмарка.</td></tr>
+                    <tr><td>open() / close()</td><td>-</td><td>-</td><td>Показ и скрытие модального окна.</td></tr>
+                    <tr><td>run()</td><td>-</td><td>-</td><td>Запуск BenchmarkModule, защита от повторного запуска.</td></tr>
+                    <tr><td>apply()</td><td>-</td><td>-</td><td>Повторное применение последнего профиля.</td></tr>
+                    <tr><td>onStart, onProgress, onDone, onError</td><td>разное</td><td>-</td><td>Обновление кнопки, прогресса, результатов и текста ошибки.</td></tr>
+                    <tr><td>renderChecks(checks)</td><td>Check[]</td><td>-</td><td>Строки Ready и Missing с деталями.</td></tr>
+                    <tr><td>renderResults(profile)</td><td>Profile</td><td>-</td><td>fps, композитинг, фильтры и время каждого глитча.</td></tr>
+                    <tr><td>renderProfile(profile)</td><td>Profile</td><td>-</td><td>Итоговая строка с tier, score, разрешением, GPU и памятью.</td></tr>
+                    <tr><td>applyGates(profile)</td><td>Profile</td><td>-</td><td>Блокирует медленные типы, кнопку глитча и подрезает blur.</td></tr>
+                </table></div>
+
+</div>
+<h2 id="api-output">Справочник API: output</h2>
+            <p>Связь с окном проектора и приём превью. Эти модули работают в операторской консоли.</p>
+
+            <div class="api-module">
+                <header><h3>ProjectorModule</h3><span class="api-path">js/output/bridge.js</span></header>
+                <p>Единственный канал пульта. Все команды проходят здесь, включая открытие окна и начальную синхронизацию.</p>
+                
+            <div class="table-wrap"><table>
+                    <tr><th>Метод</th><th>Параметры</th><th>Возвращает</th><th>Описание</th></tr>
+                    <tr><td>init()</td><td>-</td><td>-</td><td>Создаёт канал, слушает READY, PREVIEW_FRAME, STATS.</td></tr>
+                    <tr><td>openProjector()</td><td>-</td><td>-</td><td>Открывает или фокусирует окно 1920×1080, сообщает о блокировке.</td></tr>
+                    <tr><td>sendInit()</td><td>-</td><td>-</td><td>Отправляет INIT, caps, эффекты и переход набором сообщений.</td></tr>
+                    <tr><td>playVideo(padIndex, pad, channelIndex)</td><td>number, Pad, number</td><td>-</td><td>STOP_ALL и PLAY_VIDEO с настройками слоя.</td></tr>
+                    <tr><td>stopVideo(padIndex)</td><td>number</td><td>-</td><td>STOP_VIDEO для конкретного пэда.</td></tr>
+                    <tr><td>stopAll()</td><td>-</td><td>-</td><td>STOP_ALL без параметров.</td></tr>
+                    <tr><td>updateChannel(channelIndex, settings)</td><td>number, object</td><td>-</td><td>Частичное обновление слоя.</td></tr>
+                    <tr><td>updateEffects(effects)</td><td>object</td><td>-</td><td>Отправка полного объекта эффектов.</td></tr>
+                    <tr><td>updateTransition(transition)</td><td>object</td><td>-</td><td>Тип, длительность и кривая перехода.</td></tr>
+                    <tr><td>setCapabilities(caps)</td><td>object</td><td>-</td><td>Бюджет рендера из профиля.</td></tr>
+                </table></div>
+
+</div>
+<div class="api-module">
+                <header><h3>PreviewModule</h3><span class="api-path">js/output/preview.js</span></header>
+                <p>Canvas Master Out в пульте. Принимает сырые пиксели, рисует через переиспользуемый ImageData и показывает заглушку, когда поток остановился.</p>
+                
+            <div class="table-wrap"><table>
+                    <tr><th>Метод</th><th>Параметры</th><th>Возвращает</th><th>Описание</th></tr>
+                    <tr><td>init()</td><td>-</td><td>-</td><td>Находит canvas, следит за размером, запускает watchdog.</td></tr>
+                    <tr><td>draw(data)</td><td>{ width, height, pixels }</td><td>-</td><td>Приём кадра от канала, отметка времени.</td></tr>
+                    <tr><td>paintPixels(frame)</td><td>object</td><td>-</td><td>Проверка длины буфера, blit через offscreen canvas.</td></tr>
+                    <tr><td>resize()</td><td>-</td><td>-</td><td>Размер с учётом devicePixelRatio и повторная заглушка.</td></tr>
+                    <tr><td>paint(img)</td><td>CanvasImageSource</td><td>-</td><td>Вписывание кадра по contain с чёрным фоном.</td></tr>
+                    <tr><td>placeholder()</td><td>-</td><td>-</td><td>Надпись No signal, не перерисовывается без нужды.</td></tr>
+                </table></div>
+
+                <p>Кадр считается устаревшим через 2.5 секунды без сообщений, тогда возвращается заглушка. Размер принимаемого кадра по умолчанию 320 на 180.</p>
+            </div>
+
+            <div class="api-module">
+                <header><h3>projector.js</h3><span class="api-path">js/output/projector.js</span></header>
+                <p>Точка входа окна вывода. Собственного экспорта нет: модуль настраивает DOM, канал и цикл рендера.</p>
+                
+            <div class="table-wrap"><table>
+                    <tr><th>Действие</th><th>Параметры</th><th>Возвращает</th><th>Описание</th></tr>
+                    <tr><td>bus.onmessage</td><td>-</td><td>-</td><td>Все сообщения уходят в handleMessage().</td></tr>
+                    <tr><td>resize</td><td>-</td><td>-</td><td>canvas подгоняется под окно.</td></tr>
+                    <tr><td>click</td><td>-</td><td>-</td><td>resumeAudio включает звук после жеста.</td></tr>
+                    <tr><td>visibilitychange</td><td>-</td><td>-</td><td>Сброс lastRetryAt и повторное включение звука.</td></tr>
+                    <tr><td>dblclick / Escape</td><td>-</td><td>-</td><td>Вход и выход из полноэкранного режима.</td></tr>
+                    <tr><td>beforeunload</td><td>-</td><td>-</td><td>disposeAll освобождает декодеры, канал закрывается.</td></tr>
+                    <tr><td>startup</td><td>-</td><td>-</td><td>startRenderer() и post(PROJECTOR_READY).</td></tr>
+                </table></div>
+
+</div>
+<h2 id="api-projector">Справочник API: projector</h2>
+            <p>Пайплайн окна вывода. Модули общаются через общий объект <code>STATE</code> и небольшие функции, без классов и фреймворков.</p>
+
+            <div class="api-module">
+                <header><h3>settings.js</h3><span class="api-path">js/output/projector/settings.js</span></header>
+                <p>Константы рендера и профиль по умолчанию. Значения задают потолки, внутри которых работает адаптивное качество.</p>
+                
+            <div class="table-wrap"><table>
+                    <tr><th>Экспорт</th><th>Значение</th><th>Смысл</th></tr>
+                    <tr><td>MAX_SCENE_WIDTH / HEIGHT</td><td>1920 / 1080</td><td>Потолок внутренней сцены.</td></tr>
+                    <tr><td>GLITCH_SCENE_WIDTH / HEIGHT</td><td>640 / 360</td><td>Буфер CPU-прохода глитча.</td></tr>
+                    <tr><td>GLITCH_INTERVAL</td><td>33 мс</td><td>Минимальный интервал между проходами, около 30 fps.</td></tr>
+                    <tr><td>MIN_QUALITY</td><td>0.5</td><td>Нижняя граница качества по умолчанию.</td></tr>
+                    <tr><td>QUALITY_SAMPLE_MS</td><td>700</td><td>Интервал переоценки качества.</td></tr>
+                    <tr><td>QUALITY_SLOW_MS / FAST_MS</td><td>24 / 11</td><td>Пороги снижения и повышения.</td></tr>
+                    <tr><td>QUALITY_STEP_DOWN / UP</td><td>0.15 / 0.1</td><td>Шаг изменения качества.</td></tr>
+                    <tr><td>MAX_OUTGOING</td><td>2</td><td>Сколько старых слоёв держать на переходе.</td></tr>
+                    <tr><td>INCOMING_WAIT_MS</td><td>4000</td><td>Ожидание кадра нового слоя.</td></tr>
+                    <tr><td>PREVIEW_INTERVAL</td><td>120 мс</td><td>Частота кадров превью.</td></tr>
+                    <tr><td>PREVIEW_WIDTH / HEIGHT</td><td>320 / 180</td><td>Размер кадра превью.</td></tr>
+                    <tr><td>DEFAULT_CAPS</td><td>object</td><td>Профиль без бенчмарка: полные лимиты и tier auto.</td></tr>
+                </table></div>
+
+</div>
+<div class="api-module">
+                <header><h3>link.js</h3><span class="api-path">js/output/projector/link.js</span></header>
+                <p>Единственное подключение проектора к каналу.</p>
+                
+            <div class="table-wrap"><table>
+                    <tr><th>Экспорт</th><th>Параметры</th><th>Возвращает</th><th>Описание</th></tr>
+                    <tr><td>bus</td><td>-</td><td>BroadcastChannel</td><td>Канал vj-sync, создаётся при импорте модуля.</td></tr>
+                    <tr><td>post(type, data)</td><td>string, any</td><td>-</td><td>Отправка. Без data сообщение содержит только type.</td></tr>
+                </table></div>
+
+</div>
+<div class="api-module">
+                <header><h3>state.js</h3><span class="api-path">js/output/projector/state.js</span></header>
+                <p>Изменяемый объект, который делят композитор, слои и диспетчер команд.</p>
+                
+            <div class="table-wrap"><table>
+                    <tr><th>Поле</th><th>Тип</th><th>Смысл</th></tr>
+                    <tr><td>channels / outgoing</td><td>array</td><td>Живые слои по индексу канала и затухающие слои перехода.</td></tr>
+                    <tr><td>masterEffects</td><td>object</td><td>Копия эффектов, полученная от пульта.</td></tr>
+                    <tr><td>transition / activeTransition</td><td>object / null</td><td>Конфигурация и текущий переход с метками времени.</td></tr>
+                    <tr><td>glitchSignature</td><td>string</td><td>Кэш подписи enabled:type для статусных сообщений.</td></tr>
+                    <tr><td>fps, quality, frameMs</td><td>number</td><td>Метрики рендера, quality от 0.5 до 1.</td></tr>
+                    <tr><td>sceneWidth / sceneHeight</td><td>number</td><td>Текущий размер внутренней сцены.</td></tr>
+                    <tr><td>idle, glitchReady, hasSignal</td><td>boolean</td><td>Состояние цикла и наличия картинки.</td></tr>
+                    <tr><td>operatorConnected</td><td>boolean</td><td>Был ли INIT от пульта.</td></tr>
+                </table></div>
+
+</div>
+<div class="api-module">
+                <header><h3>dom.js</h3><span class="api-path">js/output/projector/dom.js</span></header>
+                <p>Ссылки на элементы окна. Модуль выполняется после разбора документа, поэтому узлы уже существуют.</p>
+                
+            <div class="table-wrap"><table>
+                    <tr><th>Экспорт</th><th>Параметры</th><th>Возвращает</th><th>Описание</th></tr>
+                    <tr><td>canvas / ctx</td><td>-</td><td>element / context</td><td>Видимый canvas, контекст без альфа-канала.</td></tr>
+                    <tr><td>statusIndicator, loadingMessage, signalHint, videoLayers</td><td>-</td><td>element</td><td>Статус, оверлей, подсказка и контейнер видеоэлементов.</td></tr>
+                    <tr><td>resizeCanvas()</td><td>-</td><td>-</td><td>Размер canvas по окну и включение сглаживания.</td></tr>
+                </table></div>
+
+</div>
+<div class="api-module">
+                <header><h3>status.js</h3><span class="api-path">js/output/projector/status.js</span></header>
+                <p>Строка статуса и надпись ожидания сигнала.</p>
+                
+            <div class="table-wrap"><table>
+                    <tr><th>Экспорт</th><th>Параметры</th><th>Возвращает</th><th>Описание</th></tr>
+                    <tr><td>showStatus(message)</td><td>string</td><td>-</td><td>Показывает текст 2 секунды.</td></tr>
+                    <tr><td>setSignalOverlay(visible)</td><td>boolean</td><td>-</td><td>Скрывает или показывает оверлей, только при изменении.</td></tr>
+                    <tr><td>updateSignalHint()</td><td>-</td><td>-</td><td>Текст Connecting to operator или Awaiting playback.</td></tr>
+                </table></div>
+
+</div>
+<div class="api-module">
+                <header><h3>capabilities.js</h3><span class="api-path">js/output/projector/capabilities.js</span></header>
+                <p>Ограничения рендера, присланные бенчмарком пульта. Значения зажимаются в безопасные диапазоны.</p>
+                
+            <div class="table-wrap"><table>
+                    <tr><th>Экспорт</th><th>Параметры</th><th>Возвращает</th><th>Описание</th></tr>
+                    <tr><td>caps</td><td>-</td><td>object</td><td>Живой объект: sceneWidth, sceneHeight, minQuality, glitchInterval, previewInterval, glitchEnabled, glitchTypes, tier.</td></tr>
+                    <tr><td>applyCapabilities(data)</td><td>object</td><td>-</td><td>Слияние с текущими caps и зажим значений. Снимает запрещённый тип и выключает глитч при запрете.</td></tr>
+                </table></div>
+
+</div>
+<div class="api-module">
+                <header><h3>transitions.js</h3><span class="api-path">js/output/projector/transitions.js</span></header>
+                <p>Конфигурация перехода и функции кривых. Рисованием занимается композитор.</p>
+                
+            <div class="table-wrap"><table>
+                    <tr><th>Экспорт</th><th>Параметры</th><th>Возвращает</th><th>Описание</th></tr>
+                    <tr><td>transitionEnabled()</td><td>-</td><td>boolean</td><td>Тип не cut и длительность больше нуля.</td></tr>
+                    <tr><td>updateTransition(transition)</td><td>object</td><td>-</td><td>Слияние с DEFAULT_TRANSITION.</td></tr>
+                    <tr><td>easeProgress(progress, easing)</td><td>number, string</td><td>number</td><td>linear, ease-in, ease-out, ease-in-out.</td></tr>
+                </table></div>
+
+</div>
+<div class="api-module">
+                <header><h3>draw.js</h3><span class="api-path">js/output/projector/draw.js</span></header>
+                <p>Чистые помощники рисования. Строка фильтра кэшируется по набору параметров.</p>
+                
+            <div class="table-wrap"><table>
+                    <tr><th>Экспорт</th><th>Параметры</th><th>Возвращает</th><th>Описание</th></tr>
+                    <tr><td>fitContain(sw, sh, tw, th)</td><td>number×4</td><td>{ x, y, w, h }</td><td>Вписывание с сохранением пропорций.</td></tr>
+                    <tr><td>buildFilter(fx)</td><td>object</td><td>string</td><td>CSS-фильтр из brightness, contrast, saturation, hue, blur, grayscale. Возвращает none, если всё нулевое.</td></tr>
+                </table></div>
+
+</div>
+<div class="api-module">
+                <header><h3>layers.js</h3><span class="api-path">js/output/projector/layers.js</span></header>
+                <p>Жизненный цикл видеоэлементов, звук и обновления каналов.</p>
+                
+            <div class="table-wrap"><table>
+                    <tr><th>Экспорт</th><th>Параметры</th><th>Возвращает</th><th>Описание</th></tr>
+                    <tr><td>liveChannels()</td><td>-</td><td>Layer[]</td><td>Слои без пустых слотов.</td></tr>
+                    <tr><td>isDrawable(ch)</td><td>Layer</td><td>boolean</td><td>readyState 2 и больше, ненулевые размеры кадра.</td></tr>
+                    <tr><td>hasDrawable(layers)</td><td>Layer[]</td><td>boolean</td><td>Есть ли хотя бы один пригодный слой.</td></tr>
+                    <tr><td>disposeVideoElement(video)</td><td>HTMLVideoElement</td><td>-</td><td>Пауза, очистка src, load и удаление из DOM.</td></tr>
+                    <tr><td>flushOutgoing()</td><td>-</td><td>-</td><td>Освобождает все затухающие слои.</td></tr>
+                    <tr><td>playVideo(data)</td><td>object</td><td>-</td><td>Парковка текущих, создание video, seek на вход, play muted, подготовка перехода.</td></tr>
+                    <tr><td>stopVideo(padIndex)</td><td>number</td><td>-</td><td>Освобождает слот и паркует слой.</td></tr>
+                    <tr><td>stopAllVideos()</td><td>-</td><td>-</td><td>Паркует все живые слои.</td></tr>
+                    <tr><td>updateChannel(data)</td><td>{ channelIndex, settings }</td><td>-</td><td>opacity, volume, speed, loop, inPoint, outPoint, blendMode.</td></tr>
+                    <tr><td>enforceOutPoint(ch)</td><td>Layer</td><td>-</td><td>Loop или пауза на границе фрагмента.</td></tr>
+                    <tr><td>resumeAudio()</td><td>-</td><td>-</td><td>Возобновление и снятие mute после жеста.</td></tr>
+                    <tr><td>retryPlayback(now)</td><td>number</td><td>-</td><td>Не чаще раза в секунду пробует вернуть приостановленное видео.</td></tr>
+                    <tr><td>disposeAll()</td><td>-</td><td>-</td><td>Освобождение всех декодеров при закрытии окна.</td></tr>
+                </table></div>
+
+</div>
+<div class="api-module">
+                <header><h3>glitch-pass.js</h3><span class="api-path">js/output/projector/glitch-pass.js</span></header>
+                <p>CPU-проход на отдельном буфере с флагом willReadFrequently. Внутри держит собственный canvas.</p>
+                
+            <div class="table-wrap"><table>
+                    <tr><th>Метод</th><th>Параметры</th><th>Возвращает</th><th>Описание</th></tr>
+                    <tr><td>GlitchPass.canvas</td><td>-</td><td>HTMLCanvasElement</td><td>Буфер последнего обработанного кадра.</td></tr>
+                    <tr><td>isActive()</td><td>-</td><td>boolean</td><td>Глитч включён, тип не none и разрешён профилем.</td></tr>
+                    <tr><td>resize(width, height)</td><td>number, number</td><td>-</td><td>Подгонка буфера под сцену, сбрасывает glitchReady.</td></tr>
+                    <tr><td>render(scene, timestamp)</td><td>canvas, number</td><td>boolean</td><td>Копирует сцену, применяет applyGlitch, отмечает время. false при ошибке.</td></tr>
+                    <tr><td>reset()</td><td>-</td><td>-</td><td>Сбрасывает признак готового кадра.</td></tr>
+                </table></div>
+
+</div>
+<div class="api-module">
+                <header><h3>preview.js</h3><span class="api-path">js/output/projector/preview.js</span></header>
+                <p>Отправка кадра в пульт. Использует собственный canvas 320 на 180 и сырые пиксели вместо JPEG.</p>
+                
+            <div class="table-wrap"><table>
+                    <tr><th>Экспорт</th><th>Параметры</th><th>Возвращает</th><th>Описание</th></tr>
+                    <tr><td>sendPreviewFrame(timestamp, source, sourceWidth, sourceHeight)</td><td>number, canvas, number, number</td><td>-</td><td>Учитывает caps.previewInterval и видимость документа, шлёт PREVIEW_FRAME с Uint8ClampedArray.</td></tr>
+                </table></div>
+
+</div>
+<div class="api-module">
+                <header><h3>stats.js</h3><span class="api-path">js/output/projector/stats.js</span></header>
+                <p>Замер fps и периодическая отправка статистики в пульт.</p>
+                
+            <div class="table-wrap"><table>
+                    <tr><th>Экспорт</th><th>Параметры</th><th>Возвращает</th><th>Описание</th></tr>
+                    <tr><td>sampleFrameRate(timestamp)</td><td>number</td><td>-</td><td>Сглаженный fps с коэффициентом 0.12, игнорирует паузы больше 500 мс.</td></tr>
+                    <tr><td>maybeSendStats(timestamp)</td><td>number</td><td>-</td><td>Не чаще раза в 500 мс шлёт PROJECTOR_STATS со всеми метриками.</td></tr>
+                </table></div>
+
+</div>
+<div class="api-module">
+                <header><h3>renderer.js</h3><span class="api-path">js/output/projector/renderer.js</span></header>
+                <p>Цикл композитинга. Внутренние функции <code>ensureScene</code>, <code>drawLayers</code>, <code>render</code>, <code>updateQuality</code> не экспортируются.</p>
+                
+            <div class="table-wrap"><table>
+                    <tr><th>Экспорт</th><th>Параметры</th><th>Возвращает</th><th>Описание</th></tr>
+                    <tr><td>startRenderer()</td><td>-</td><td>-</td><td>Запускает requestAnimationFrame цикл.</td></tr>
+                </table></div>
+
+                <p>Порядок кадра: фон, геометрия и фильтр, слои с переходом, пиксельный проход, блит, кадр превью, переоценка качества. При отсутствии слоёв и перехода цикл выставляет чёрный кадр и возвращается.</p>
+            </div>
+
+            <div class="api-module">
+                <header><h3>commands.js</h3><span class="api-path">js/output/projector/commands.js</span></header>
+                <p>Единый диспетчер сообщений пульта.</p>
+                
+            <div class="table-wrap"><table>
+                    <tr><th>Экспорт</th><th>Параметры</th><th>Возвращает</th><th>Описание</th></tr>
+                    <tr><td>handleMessage(message)</td><td>{ type, data }</td><td>-</td><td>Ветки по MSG: ответ на запрос, инициализация, caps, запуск и остановка, обновления канала, эффектов и перехода.</td></tr>
+                </table></div>
+
+                <p>Обновление эффектов дополнительно сравнивает подпись глитча и показывает статус GLITCH: тип, GLITCH ON без типа или GLITCH OFF.</p>
+            </div>
+
+            <h2 id="performance">Производительность</h2>
+            <p>Основные решения направлены на то, чтобы сет не зависел от одного медленного кадра. Ниже список приёмов и место в коде, где они живут.</p>
+            
+            <div class="table-wrap"><table>
+                <tr><th>Приём</th><th>Где</th><th>Эффект</th></tr>
+                <tr><td>Одно декодирование</td><td>весь проект</td><td>Пульт не создаёт видеоэлементов для воспроизведения, только временный при чтении метаданных.</td></tr>
+                <tr><td>Счётчик ссылок на blob-URL</td><td>media/video.js</td><td>Нет накопления декодированных blob за длинную сессию.</td></tr>
+                <tr><td>Сцена с лимитом разрешения</td><td>projector/renderer.js</td><td>Фильтры и переходы не считаются в полном размере окна.</td></tr>
+                <tr><td>Адаптивное качество</td><td>renderer.updateQuality</td><td>Снижение до 50 процентов при медленном композитинге и возврат при запасе.</td></tr>
+                <tr><td>Пиксельный проход на 640×360</td><td>glitch-pass.js</td><td>CPU-цикл не трогает полную сцену, кадры идут около 30 fps.</td></tr>
+                <tr><td>Ограничение частоты глитча</td><td>settings.glitchInterval</td><td>Между проходами показывается готовый кадр вместо повторного расчёта.</td></tr>
+                <tr><td>Пропуск композитинга в простое</td><td>renderer.render</td><td>Пустой проектор почти не расходует CPU.</td></tr>
+                <tr><td>Сырые пиксели превью</td><td>preview.js с двух сторон</td><td>Нет синхронного JPEG-кодирования и декодирования.</td></tr>
+                <tr><td>Ограничение исходящих слоёв</td><td>layers.parkChannel</td><td>Быстрый триггер не копит декодеры.</td></tr>
+                <tr><td>Видео вне видимой области</td><td>projector.css</td><td>Скрытые через display none элементы могут переставать выдавать кадры, поэтому они смещены за экран.</td></tr>
+                <tr><td>Прогресс по времени</td><td>pads.getPositionMs</td><td>Полоса пэда не требует второго видеопотока.</td></tr>
+                <tr><td>Текстовые обновления монитора</td><td>ui/monitor.js</td><td>Полоса метрик не вызывает перекомпоновку при каждом кадре.</td></tr>
+            </table></div>
+
+            <p>Глитч сознательно идёт с частотой около 30 проходов в секунду. Картинка остаётся стабильной, а слабая машина не проваливается в единичные кадры. Если проход не укладывается в бюджет профиля, тип отключается до повторного бенчмарка.</p>
+
+            <h2 id="tests">Тесты и сборка</h2>
+            <p>В репозитории две браузерные проверки. <code>selftest.html</code> записывает два коротких клипа через canvas и MediaRecorder, открывает пульт и проектор в iframe и проверяет реальные пути: отрисовку, эффекты, глитч, переходы, восстановление автовоспроизведения, превью Master Out и оверлей ожидания. Итог выводится списком PASS или FAIL.</p>
+            <p><code>smoke.html</code> работает без медиа. Он проверяет разметку пэдов, редактор (цвет и прозрачность), поиск в библиотеке, переключатель глитча, буфер обмена, точки входа и выхода, Clear all, индикатор BPM и окно подготовки. Оба теста запускаются с локального сервера: <code>http://localhost:8080/selftest.html</code> и <code>http://localhost:8080/smoke.html</code>.</p>
+            <p>Сборка описана в <code>build.mjs</code>. Скрипт удаляет <code>dist/</code>, копирует четыре рантайм-файла, дерево <code>js/</code>, только используемые шрифты, генерирует <code>.htaccess</code> с MIME-типами, gzip и кэшированием. Затем <code>verify-dist.mjs</code> проверяет, что все импорты и ссылки на ассеты разрешаются. Команды:</p>
+<pre><code>npm run build     # сборка и проверка
+npm run preview   # статический сервер для dist/
+npm run verify    # только проверка сборки</code></pre>
+            <p>HTML отдаётся с no-cache, модули кэшируются на час, шрифты на 30 дней. ES-модули требуют корректного MIME-типа <code>text/javascript</code>, поэтому <code>.htaccess</code> важен на общем хостинге. Web MIDI работает только в защищённом контексте, на локальном адресе ограничение снимается браузером.</p>
+
+            <h2 id="extend">Расширение</h2>
+            <p>Несколько типовых задач и точки, которые придётся тронуть.</p>
+            <h3>Новый тип глитча</h3>
+            <p>Добавьте значение в <code>CONFIG.GLITCH_TYPES</code>, реализуйте ветку в <code>applyGlitch()</code> и подпись в <code>GLITCH_LABELS</code>. Бенчмарк сам измерит новый тип, потому что перебирает <code>GLITCH_TYPE_LIST</code>, а гейт в <code>applyGates()</code> и проектор подхватят его без правок. Не забудьте параметры в <code>DEFAULT_MASTER_EFFECTS.glitch</code>, если тип их использует, и слайдеры в <code>index.html</code>.</p>
+            <h3>Новый переход</h3>
+            <p>Добавьте пункт в <code>&lt;select id="transition-type"&gt;</code> и ветку в <code>switch (active.type)</code> внутри <code>renderer.js</code>. Значение читается из состояния без дополнительной регистрации. Если переходу нужна другая геометрия, используйте <code>clipRect</code> и <code>drawLayers()</code>, как это сделано для wipe и zoom.</p>
+            <h3>Новое сообщение протокола</h3>
+            <p>Опишите тип в <code>MSG</code>, добавьте отправку в <code>bridge.js</code> и обработку в <code>commands.js</code>. Если сообщение меняет состояние проектора, заведите поле в <code>STATE</code>, а не локальную переменную модуля: тогда его увидят и рендер, и статистика.</p>
+            <h3>Новый эффект</h3>
+            <p>Для параметра, который выражается CSS-фильтром, достаточно добавить id в <code>EFFECT_IDS</code>, поле в <code>DEFAULT_MASTER_EFFECTS</code>, слайдер и строку в <code>buildFilter()</code>. Для пиксельной обработки нужен отдельный проход и учёт в бенчмарке, иначе профиль не сможет ограничить нагрузку.</p>
+            <p>Общее правило: настройки живут в состоянии пульта, проектор получает их сообщением и не сохраняет. Тогда импорт проекта, сцены и перезагрузка окна работают одинаково.</p>
+
+            <div class="note plain"><strong>Связанные документы.</strong> Пользовательские сценарии и горячие клавиши описаны в <a href="../docs/index.html">руководстве</a>. Деплой на хостинг в <code>DEPLOY.md</code>, краткая карта модулей в <code>README.md</code>.</div>
+        </main>
+    </div>
+
+    <footer>
+        microVJ v2.0. Техническая документация. <a href="../docs/index.html">Руководство пользователя</a>
+    </footer>
+</body>
+</html>
+

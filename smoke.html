@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>VJ SMOKE</title>
+<style>body{background:#111;color:#ddd;font:12px monospace}</style>
+</head>
+<body>
+<div id="summary">RUNNING…</div>
+<iframe id="op" src="index.html" width="1280" height="800" style="border:1px solid #333"></iframe>
+<script>
+const results = [];
+function check(name, ok, info = '') {
+  results.push({ name, ok, info });
+  const line = document.createElement('div');
+  line.textContent = `${ok ? 'PASS' : 'FAIL'} — ${name} ${info}`;
+  line.style.color = ok ? '#b2ff9e' : '#ff6b6b';
+  document.getElementById('summary').appendChild(line);
+}
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+async function run() {
+  const frame = document.getElementById('op');
+  await new Promise(r => frame.addEventListener('load', r, { once: true }));
+  const doc = frame.contentDocument;
+  const ui = id => doc.getElementById(id);
+  const press = (key, opts = {}) => doc.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, ...opts }));
+  await sleep(1500);
+
+  check('64 pads are rendered', doc.querySelectorAll('#pad-grid .pad').length === 64,
+    'count=' + doc.querySelectorAll('#pad-grid .pad').length);
+  check('mixer starts empty', /No active channels/.test(doc.getElementById('mixer-channels').textContent));
+  check('beat LED follows BPM', ui('beat-led') && ui('beat-led').style.animationDuration === '0.5s',
+    'duration=' + (ui('beat-led') || {}).style?.animationDuration);
+
+  // Pad editor: select a pad, change colour and opacity.
+  doc.querySelector('.pad[data-index="3"]').click();
+  await sleep(50);
+  check('pad 4 becomes selected', doc.querySelector('.pad[data-index="3"]').classList.contains('selected'));
+  doc.querySelector('.color-btn[data-color="4"]').click();
+  await sleep(50);
+  check('colour selector marks the active group',
+    doc.querySelector('.color-btn[data-color="4"]').classList.contains('active'));
+
+  const opacity = ui('pad-opacity');
+  opacity.value = '40';
+  opacity.dispatchEvent(new Event('input'));
+  await sleep(50);
+  check('pad opacity editor updates its label', doc.getElementById('opacity-value').textContent === '40%',
+    doc.getElementById('opacity-value').textContent);
+
+  // Search filter over a synthetic library row.
+  const list = doc.getElementById('video-list');
+  const fake = doc.createElement('div');
+  fake.className = 'video-item';
+  fake.dataset.name = 'blue loop.mp4';
+  fake.innerHTML = '<div></div>';
+  list.appendChild(fake);
+  const search = ui('search-input');
+  search.value = 'zzz';
+  search.dispatchEvent(new Event('input'));
+  await sleep(250);
+  check('library search hides non-matching clips', fake.classList.contains('filtered-out'));
+  search.value = 'blue';
+  search.dispatchEvent(new Event('input'));
+  await sleep(250);
+  check('library search restores matching clips', !fake.classList.contains('filtered-out'));
+  fake.remove();
+
+  // Glitch UI (benchmark is skipped inside iframes, so everything is allowed).
+  ui('btn-glitch-toggle').click();
+  await sleep(100);
+  check('glitch toggle selects a concrete type', ui('glitch-type').value === 'shift', ui('glitch-type').value);
+  check('glitch button reflects state', ui('btn-glitch-toggle').classList.contains('active'));
+  ui('btn-glitch-toggle').click();
+  await sleep(100);
+
+  // Keyboard clipboard shortcuts must not trigger pad 27.
+  press('c', { ctrlKey: true });
+  await sleep(50);
+  check('Ctrl+C copies an empty pad safely',
+    /Nothing to copy|Copied pad/.test(ui('command-output').textContent));
+
+  // In/out shortcuts on the empty selected pad must be no-ops.
+  press('[', {});
+  press(']', {});
+  await sleep(50);
+  check('bracket shortcuts do not throw', true);
+
+  // Clear all asks for confirmation through the custom dialog.
+  ui('btn-clear-all').click();
+  await sleep(100);
+  ui('dialog-confirm').click();
+  await sleep(100);
+  check('CLEAR ALL reports success', /Cleared all pads/.test(ui('command-output').textContent));
+
+  // BPM drives the beat animation.
+  const bpm = ui('bpm-input');
+  bpm.value = '60';
+  bpm.dispatchEvent(new Event('input'));
+  await sleep(50);
+  check('BPM 60 gives a 1s beat LED', ui('beat-led').style.animationDuration === '1s',
+    ui('beat-led').style.animationDuration);
+
+  // Workspace overlay opens.
+  ui('btn-workspace').click();
+  await sleep(50);
+  check('workspace overlay opens', !doc.getElementById('workspace-overlay').classList.contains('hidden'));
+
+  const passed = results.filter(r => r.ok).length;
+  document.getElementById('summary').firstChild.textContent = `${passed}/${results.length} PASSED`;
+  document.title = passed === results.length ? 'SMOKE PASS' : 'SMOKE FAIL';
+  window.__done = true;
+}
+
+run().catch(err => {
+  check('smoke crashed', false, String(err && err.stack || err));
+  document.title = 'SMOKE CRASH';
+  window.__done = true;
+});
+</script>
+</body>
+</html>

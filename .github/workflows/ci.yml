@@ -1,0 +1,46 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+# Read-only token: the job only builds and validates the tree.
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Guard — build output must not be committed
+        run: |
+          if [ -n "$(git ls-files -- 'dist/*')" ]; then
+            echo "::error::dist/ is a build artifact produced by 'npm run build' and must not be committed"
+            git ls-files -- 'dist/*' | head -n 20
+            exit 1
+          fi
+
+      - name: Build and verify
+        run: npm run build
+
+      - name: Report required files
+        run: |
+          for f in dist/index.html dist/projector.html dist/styles.css dist/.htaccess; do
+            test -s "$f" || { echo "::error::missing or empty after build: $f"; exit 1; }
+          done
+          echo "Build output looks complete."

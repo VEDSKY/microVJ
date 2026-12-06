@@ -1,0 +1,125 @@
+/* VJ SAMPLER — projector window styles */
+@font-face {
+    font-family: 'Manrope';
+    src: url('fonts/Manrope/Manrope-VariableFont_wght.ttf') format('truetype');
+    font-weight: 200 800;
+    font-style: normal;
+    font-display: swap;
+}
+
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+body {
+    background: #000;
+    overflow: hidden;
+    font-family: 'Manrope', system-ui, sans-serif;
+    color: #fff;
+}
+
+#projector-canvas {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100vw;
+    height: 100vh;
+    object-fit: contain;
+    z-index: 1;
+}
+
+.status-indicator {
+    position: fixed;
+    top: 20px;
+    right: 20px;
+    /* Solid background: a backdrop blur over live video repaints the whole
+       blit area on every frame while the message is visible. */
+    background: rgba(0, 0, 0, 0.74);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    padding: 9px 16px;
+    border-radius: 8px;
+    font-size: 12px;
+    font-weight: 600;
+    opacity: 0;
+    transition: opacity 0.3s;
+    z-index: 1000;
+}
+
+.status-indicator.visible {
+    opacity: 1;
+}
+
+/* Kept visible-but-off-screen on purpose: some browsers stop decoding frames
+   for display:none video elements, which would break canvas drawing. */
+.video-layer {
+    position: fixed;
+    top: 0;
+    left: -9999px;
+    width: 1px;
+    height: 1px;
+    opacity: 0.01;
+    pointer-events: none;
+}
+
+.loading-message {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    padding: 24px;
+    text-align: center;
+    opacity: 1;
+    transition: opacity 0.35s ease;
+    z-index: 3;
+    pointer-events: none;
+}
+
+.loading-message.hidden {
+    opacity: 0;
+}
+
+.signal-text {
+    display: flex;
+    align-items: baseline;
+    gap: 2px;
+    font-size: clamp(16px, 2.2vw, 30px);
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    color: rgba(255, 255, 255, 0.58);
+    animation: signal-pulse 2.6s ease-in-out infinite;
+}
+
+.signal-dots span {
+    animation: signal-dot 1.4s ease-in-out infinite;
+    opacity: 0.2;
+}
+
+.signal-dots span:nth-child(2) {
+    animation-delay: 0.18s;
+}
+
+.signal-dots span:nth-child(3) {
+    animation-delay: 0.36s;
+}
+
+.signal-hint {
+    font-size: clamp(10px, 1vw, 14px);
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    color: rgba(230, 178, 91, 0.55);
+}
+
+@keyframes signal-pulse {
+    0%, 100% { opacity: 0.45; }
+    50% { opacity: 0.9; }
+}
+
+@keyframes signal-dot {
+    0%, 100% { opacity: 0.2; }
+    50% { opacity: 1; }
+}

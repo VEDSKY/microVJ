@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>VJ SAMPLER - Projector Output</title>
+    <link rel="stylesheet" href="projector.css">
+</head>
+<body>
+    <canvas id="projector-canvas"></canvas>
+
+    <!-- Video layers container (kept in the DOM but off-screen; display:none
+         can stop some browsers from decoding frames for canvas drawing) -->
+    <div id="video-layers" aria-hidden="true"></div>
+
+    <!-- Status indicator -->
+    <div class="status-indicator" id="status-indicator"></div>
+
+    <!-- No-signal overlay: shown whenever the canvas has no image -->
+    <div class="loading-message" id="loading-message">
+        <div class="signal-text">
+            Waiting for signal<span class="signal-dots"><span>.</span><span>.</span><span>.</span></span>
+        </div>
+        <div class="signal-hint" id="signal-hint">Connecting to operator</div>
+    </div>
+
+    <script type="module" src="js/output/projector.js"></script>
+</body>
+</html>

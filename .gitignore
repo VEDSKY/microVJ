@@ -1,0 +1,24 @@
+# Build output — produced by `npm run build`, never committed.
+dist/
+*.zip
+
+# Dependencies
+node_modules/
+
+# Local environment / secrets
+.env
+.env.*
+!.env.example
+
+# OS junk
+.DS_Store
+._*
+Thumbs.db
+Desktop.ini
+
+# Editor / tooling
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.swp
+*~

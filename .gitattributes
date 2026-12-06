@@ -1,0 +1,34 @@
+# Normalize line endings for text files so the repo stays LF-only on every OS.
+* text=auto eol=lf
+
+*.html  text
+*.css   text
+*.js    text
+*.mjs   text
+*.json  text
+*.md    text
+*.yml   text
+*.yaml  text
+*.txt   text
+LICENSE text
+
+# Binary assets — never diff, never convert.
+*.ttf   binary
+*.otf   binary
+*.woff  binary
+*.woff2 binary
+*.zip   binary
+*.png   binary
+*.jpg   binary
+*.jpeg  binary
+*.gif   binary
+*.webp  binary
+*.svg   text
+*.mp4   binary
+*.webm  binary
+*.ogg   binary
+*.ogv   binary
+
+# Third-party font licences/readmes ship exactly as downloaded.
+fonts/**/OFL.txt     -text
+fonts/**/README.txt  -text

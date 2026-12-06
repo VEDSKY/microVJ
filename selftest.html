@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>VJ SELFTEST</title>
+<style>
+  body { background: #111; color: #ddd; font-family: monospace; font-size: 12px; }
+  iframe { border: 1px solid #444; }
+</style>
+</head>
+<body>
+<h3>VJ SAMPLER — SELF TEST</h3>
+<div id="summary">RUNNING…</div>
+<iframe id="proj" src="projector.html" width="960" height="540"></iframe>
+<iframe id="op" width="1200" height="760"></iframe>
+<div id="out"></div>
+<script>
+const results = [];
+window.__results = results;
+window.__done = false;
+
+const out = document.getElementById('out');
+const summary = document.getElementById('summary');
+function record(name, ok, info = '') {
+    results.push({ name, ok, info });
+    const div = document.createElement('div');
+    div.textContent = `${ok ? 'PASS' : 'FAIL'} — ${name} ${info}`;
+    div.style.color = ok ? '#b2ff9e' : '#ff6b6b';
+    out.appendChild(div);
+}
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+function pickMimeType() {
+    const candidates = ['video/webm;codecs=vp8', 'video/webm', 'video/mp4'];
+    for (const type of candidates) {
+        if (typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported(type)) return type;
+    }
+    return '';
+}
+
+async function makeVideo(color, seconds = 2) {
+    const c = document.createElement('canvas');
+    c.width = 320;
+    c.height = 180;
+    const g = c.getContext('2d');
+    const stream = c.captureStream(30);
+
+    const mimeType = pickMimeType();
+    const rec = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
+    const chunks = [];
+    rec.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
+    const stopped = new Promise(res => { rec.onstop = res; });
+    rec.start(100);
+    let x = 0;
+    const timer = setInterval(() => {
+        g.fillStyle = color;
+        g.fillRect(0, 0, c.width, c.height);
+        x = (x + 12) % c.width;
+        g.fillStyle = '#ffffff';
+        g.fillRect(x, 30, 24, 24);
+    }, 33);
+    await sleep(seconds * 1000 + 200);
+    clearInterval(timer);
+    rec.stop();
+    await stopped;
+    return URL.createObjectURL(new Blob(chunks, { type: rec.mimeType || 'video/webm' }));
+}
+
+function centerPixel(canvas, fx = 0.5, fy = 0.5) {
+    const ctx = canvas.getContext('2d');
+    const d = ctx.getImageData(Math.floor(canvas.width * fx), Math.floor(canvas.height * fy), 1, 1).data;
+    return [d[0], d[1], d[2]];
+}
+
+function averageColor(canvas) {
+    const ctx = canvas.getContext('2d');
+    const w = 48;
+    const h = 48;
+    const d = ctx.getImageData(Math.floor((canvas.width - w) / 2), Math.floor((canvas.height - h) / 2), w, h).data;
+    let r = 0, g = 0, b = 0;
+    for (let i = 0; i < d.length; i += 4) { r += d[i]; g += d[i + 1]; b += d[i + 2]; }
+    const n = d.length / 4;
+    return [Math.round(r / n), Math.round(g / n), Math.round(b / n)];
+}
+
+async function run() {
+    const frame = document.getElementById('proj');
+    await new Promise(r => frame.addEventListener('load', r, { once: true }));
+    const pdoc = frame.contentDocument;
+    const canvas = pdoc.getElementById('projector-canvas');
+
+    const redUrl = await makeVideo('#ff2020');
+    const blueUrl = await makeVideo('#2020ff');
+
+    const bus = new BroadcastChannel('vj-sync');
+
+    const play = (padIndex, videoUrl, channelIndex, volume = 0) => bus.postMessage({
+        type: 'PLAY_VIDEO',
+        data: { padIndex, videoUrl, channelIndex, settings: { volume, opacity: 100, loop: true, speed: 1, inPoint: 0, outPoint: 0 } }
+    });
+    const transition = data => bus.postMessage({ type: 'UPDATE_TRANSITION', data });
+    const center = () => centerPixel(canvas);
+
+    // Bring up the real operator console so its UI can drive the projector.
+    const opFrame = document.getElementById('op');
+    opFrame.src = 'index.html';
+    await new Promise(r => opFrame.addEventListener('load', r, { once: true }));
+    const odoc = opFrame.contentDocument;
+    const ui = (id) => odoc.getElementById(id);
+    await sleep(2000);
+
+    // 1. Drawing onto the canvas
+    play(0, redUrl, 0);
+    await sleep(1500);
+    let px = center();
+    record('video is drawn onto the projector canvas', px[0] > 140 && px[1] < 110 && px[2] < 110, JSON.stringify(px));
+
+    // 2. Operator UI -> master effects
+    const brightness = ui('fx-brightness');
+    brightness.value = '-100';
+    brightness.dispatchEvent(new Event('input'));
+    await sleep(500);
+    px = center();
+    record('operator brightness slider reaches the projector', px[0] < 25 && px[1] < 25 && px[2] < 25, JSON.stringify(px));
+
+    brightness.value = '0';
+    brightness.dispatchEvent(new Event('input'));
+    await sleep(500);
+    px = center();
+    record('resetting brightness restores the image', px[0] > 140, JSON.stringify(px));
+
+    const grayscale = ui('fx-grayscale');
+    grayscale.value = '100';
+    grayscale.dispatchEvent(new Event('input'));
+    await sleep(500);
+    px = center();
+    record('operator grayscale slider reaches the projector', Math.abs(px[0] - px[1]) < 16 && Math.abs(px[1] - px[2]) < 16, JSON.stringify(px));
+
+    grayscale.value = '0';
+    grayscale.dispatchEvent(new Event('input'));
+    await sleep(400);
+
+    // 3. Glitch through the operator UI
+    ui('btn-glitch-toggle').click();
+    await sleep(300);
+    const glitchType = ui('glitch-type').value;
+    record('enabling glitch selects a real effect type', glitchType === 'shift', `type=${glitchType}`);
+
+    const glitchSelect = ui('glitch-type');
+    glitchSelect.value = 'noise';
+    glitchSelect.dispatchEvent(new Event('change'));
+    const intensity = ui('glitch-intensity');
+    intensity.value = '100';
+    intensity.dispatchEvent(new Event('input'));
+    const noise = ui('glitch-noise');
+    noise.value = '45';
+    noise.dispatchEvent(new Event('input'));
+
+    const samples = [];
+    for (let i = 0; i < 8; i++) {
+        await sleep(160);
+        samples.push(averageColor(canvas).join(','));
+    }
+    const glitchVaries = new Set(samples).size > 3;
+    record('glitch noise animates on the projector', glitchVaries, samples.slice(0, 4).join(' | '));
+
+    ui('btn-glitch-toggle').click();
+    await sleep(400);
+
+    // 4. Crossfade transition (configured over the bus)
+    transition({ type: 'crossfade', duration: 1600, easing: 'linear' });
+    await sleep(200);
+    play(1, blueUrl, 1);
+
+    let mixed = false;
+    let finalBlue = null;
+    for (let i = 0; i < 24; i++) {
+        await sleep(100);
+        px = center();
+        if (px[0] > 40 && px[2] > 40) mixed = true;
+        finalBlue = px;
+    }
+    record('crossfade blends outgoing and incoming frames', mixed);
+    record('crossfade ends on the incoming video', finalBlue[2] > 120 && finalBlue[0] < 120, JSON.stringify(finalBlue));
+
+    // 5. Wipe transition
+    transition({ type: 'wipe-left', duration: 1600, easing: 'linear' });
+    await sleep(200);
+    play(0, redUrl, 0);
+
+    let wipeOk = false;
+    for (let i = 0; i < 24; i++) {
+        await sleep(100);
+        const left = centerPixel(canvas, 0.2, 0.5);
+        const right = centerPixel(canvas, 0.8, 0.5);
+        if (left[0] > 120 && right[2] > 120) wipeOk = true;
+    }
+    record('wipe-left reveals the incoming video left→right', wipeOk);
+
+    // 6. Fade transition configured through the operator UI
+    ui('transition-type').value = 'fade';
+    ui('transition-type').dispatchEvent(new Event('change'));
+    ui('transition-duration').value = '1200';
+    ui('transition-duration').dispatchEvent(new Event('input'));
+
+    await sleep(200);
+    play(1, blueUrl, 1);
+
+    let darkest = 999;
+    let lastPx = null;
+    for (let i = 0; i < 22; i++) {
+        await sleep(100);
+        lastPx = center();
+        darkest = Math.min(darkest, lastPx[0] + lastPx[1] + lastPx[2]);
+    }
+    record('operator fade transition dips through black', darkest < 150, `darkest sum=${darkest}`);
+    record('fade ends on the incoming video', lastPx[2] > 120 && lastPx[0] < 120, JSON.stringify(lastPx));
+
+    // 7. Autoplay policy: the picture must always reach the projector
+    play(2, redUrl, 2, 100);
+    await sleep(1800);
+    const videos = Array.from(pdoc.querySelectorAll('#video-layers video'));
+    const detail = videos.map(v => `[err${v.error ? v.error.code : 0} rs${v.readyState} p${v.paused} t${v.currentTime.toFixed(2)} m${v.muted} src${v.currentSrc.slice(-12)}]`).join(' ');
+    record('video layer survives the autoplay policy', videos.some(v => !v.paused && v.currentTime > 0), detail);
+
+    // 8. Operator MASTER OUT preview canvas
+    const preview = odoc.getElementById('preview-canvas');
+    let previewPx = [0, 0, 0];
+    if (preview) previewPx = centerPixel(preview);
+    record('operator MASTER OUT preview is drawn', !!preview && (previewPx[0] > 40 || previewPx[1] > 40 || previewPx[2] > 40), JSON.stringify(previewPx) + ` size=${preview ? preview.width + 'x' + preview.height : 'n/a'}`);
+
+    // 9. Waiting-for-signal overlay (projector)
+    const signalOverlay = pdoc.getElementById('loading-message');
+    record('projector hides the waiting-for-signal overlay while live',
+        !!signalOverlay && signalOverlay.classList.contains('hidden'));
+
+    bus.postMessage({ type: 'STOP_ALL', data: {} });
+    await sleep(2200);
+    record('projector shows the waiting-for-signal overlay when idle',
+        !!signalOverlay && !signalOverlay.classList.contains('hidden'));
+
+    const passed = results.filter(r => r.ok).length;
+    summary.textContent = `${passed}/${results.length} PASSED`;
+    summary.style.color = passed === results.length ? '#b2ff9e' : '#ff6b6b';
+    window.__done = true;
+}
+
+run().catch(err => {
+    record('selftest crashed', false, String(err && err.stack || err));
+    summary.textContent = 'SELF TEST CRASHED';
+    summary.style.color = '#ff6b6b';
+    window.__done = true;
+});
+</script>
+</body>
+</html>
