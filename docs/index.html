@@ -73,6 +73,14 @@
             <h2 id="overview">Обзор</h2>
             <p>Интерфейс состоит из трёх частей. Слева большая сетка пэдов, справа панель с вкладками (Library, Pad, Effects, Transitions, Scenes), снизу микшер с каналами и превью Master Out. Всё, что вы трогаете на пульте, уходит в окно проектора через BroadcastChannel практически без задержки.</p>
 
+            <figure class="shot">
+                <a href="screenshots/operator-console.png" target="_blank" rel="noopener">
+                    <img src="screenshots/operator-console.png" width="1600" height="1000" loading="lazy"
+                         alt="Операторская консоль microVJ: сетка 64 пэдов с клипами, библиотека, микшер и живое превью Master Out">
+                </a>
+                <figcaption><b>Операторская консоль.</b> Сетка 8×8, библиотека клипов, микшер и живое превью Master Out. Клипы в примере загружены локально. Открыть полный размер можно щелчком по картинке, а живую версию — на <a href="https://microvj.playnflate.net/" target="_blank" rel="noopener">microvj.playnflate.net</a>.</figcaption>
+            </figure>
+
             <div class="card-grid">
                 <div class="card">
                     <h4>Пульт</h4>
@@ -284,6 +292,14 @@ python3 -m http.server 8080</code></pre>
 
             <h2 id="projector">Окно проектора</h2>
             <p>Проектор это отдельное окно с одним большим canvas. Интерфейса в нём нет, поэтому его можно ставить на проектор или второй монитор.</p>
+
+            <figure class="shot">
+                <a href="screenshots/projector.png" target="_blank" rel="noopener">
+                    <img src="screenshots/projector.png" width="1280" height="720" loading="lazy"
+                         alt="Окно проектора microVJ: чистый кадр без элементов интерфейса">
+                </a>
+                <figcaption><b>Окно проектора.</b> Только итоговый кадр: ни панелей, ни подписей, ни курсора. Надпись Waiting for signal появляется лишь тогда, когда на выходе нет картинки.</figcaption>
+            </figure>
             <ul>
                 <li>Открытие: кнопка <strong>Projector</strong> или клавиша <kbd>P</kbd>. Повторное нажатие фокусирует уже открытое окно.</li>
                 <li>Двойной щелчок разворачивает окно на весь экран, <kbd>Esc</kbd> выходит из полноэкранного режима.</li>
