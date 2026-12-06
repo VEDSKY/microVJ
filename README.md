@@ -1,6 +1,26 @@
-# MicroVJ - Video Mixing Tool
+# microVJ
 
-A video sampling and mixing application for live VJ performances, inspired by PLAYNFLATE Media Lab.
+Live video sampler and mixer for VJ performances: 64 pads, a dual-window
+operator console + clean projector output, MIDI mapping, master effects,
+transitions and glitch — plain ES modules, zero runtime dependencies, and
+nothing ever leaves the browser.
+
+[![Live demo](https://img.shields.io/badge/live_demo-microvj.playnflate.net-2ea44f?style=flat-square)](https://microvj.playnflate.net/)
+[![CI](https://github.com/VEDSKY/microVJ/actions/workflows/ci.yml/badge.svg)](https://github.com/VEDSKY/microVJ/actions/workflows/ci.yml)
+[![License: PolyForm Noncommercial 1.0.0](https://img.shields.io/badge/license-PolyForm_Noncommercial_1.0.0-c9a227?style=flat-square)](LICENSE)
+
+**Live demo → <https://microvj.playnflate.net/>** — open it, press
+**IMPORT CLIPS** and drop in your own videos. Files are played locally from
+`blob:` URLs and are never uploaded anywhere.
+
+![microVJ operator console](docs/screenshots/operator-console.png)
+
+*Operator console: 64-pad performance grid, clip library, mixer and a live
+MASTER OUT preview of the projector.*
+
+> **License in one line:** free for any noncommercial use — including **paid
+> live shows and installations** — but the software itself may not be sold or
+> hosted commercially. See [LICENSE](LICENSE).
 
 ## ✨ Features
 
@@ -102,6 +122,19 @@ Videos are never uploaded — they are picked locally in the browser. See
 - Adjust channel opacity in mixer
 - Apply master effects in right panel
 - All changes sync to projector in real-time
+
+## 📚 Documentation & demo
+
+| Resource | Where |
+|----------|-------|
+| **Live demo** | <https://microvj.playnflate.net/> |
+| **User guide** | <https://microvj.playnflate.net/docs/> — HTML sources in [`docs/`](docs/) |
+| **Technical documentation** | <https://microvj.playnflate.net/tech-docs/> — HTML sources in [`tech-docs/`](tech-docs/) |
+| **Deployment** | [DEPLOY.md](DEPLOY.md) |
+| **Contributing** | [CONTRIBUTING.md](CONTRIBUTING.md) |
+
+The documentation pages are plain static HTML and ship with the app:
+`npm run build` copies `docs/` and `tech-docs/` into `dist/`.
 
 ## ⌨️ Keyboard Shortcuts
 
@@ -217,6 +250,12 @@ so buttons never move or overlap on resize.
 ## 🎬 Projector Output
 
 The projector window shows clean video output without any UI elements.
+
+![Projector output](docs/screenshots/projector.png)
+
+*Projector window: the composited frame only — no controls, no overlays once a
+clip is live (the WAITING FOR SIGNAL message appears only when nothing is
+playing).*
 
 **Features:**
 - Full canvas compositing
@@ -548,6 +587,10 @@ Inspired by:
 - PLAYNFLATE Media Lab
 - samelectronics - metamodern gravity eaters and experimental dreamers
 - VEDSKY - inventor of electronic insanity
+
+Sample footage in the screenshots: [Blender open movies](https://www.blender.org/)
+(CC BY 3.0), [MDN sample videos](https://developer.mozilla.org/) (CC0) and
+[test-videos.co.uk](https://test-videos.co.uk/) / [jell.yfish.us](http://jell.yfish.us/).
 
 ---
 

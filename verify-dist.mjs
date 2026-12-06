@@ -28,12 +28,19 @@ for (const file of walk(join(dist, 'js'))) {
     }
 }
 
+// Absolute URLs, protocol-relative references, data: URIs and in-page anchors
+// are not files in the build — only relative asset paths are checked.
+const isExternalRef = (ref) => /^(?:[a-z][a-z0-9+.-]*:|\/\/|#)/i.test(ref);
+
 for (const page of ['index.html', 'projector.html']) {
     const html = readFileSync(join(dist, page), 'utf8');
     for (const match of html.matchAll(/(?:src|href)="([^"]+)"/g)) {
-        const target = resolve(dist, match[1]);
+        const ref = match[1];
+        if (isExternalRef(ref)) continue;
+        // Root-relative refs are resolved from the site root, not the filesystem root.
+        const target = resolve(dist, ref.replace(/^\//, ''));
         if (!existsSync(target)) {
-            console.error(`MISSING ASSET: ${page} -> ${match[1]}`);
+            console.error(`MISSING ASSET: ${page} -> ${ref}`);
             problems++;
         }
     }
